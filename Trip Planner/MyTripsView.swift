@@ -140,6 +140,7 @@ struct MyTripsView: View {
                             LiquidGlassToolbarIconLabel(systemName: "plus")
                         }
                         .liquidGlassToolbarControl()
+                        .accessibilityLabel("New trip")
                     }
                 }
             }
@@ -655,7 +656,7 @@ struct MyTripsView: View {
             Text("You haven’t created any trips yet")
                 .font(.appTitle2)
                 .fontWeight(.bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColor.textStrong)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             
@@ -665,17 +666,17 @@ struct MyTripsView: View {
                 Text("New Trip")
                     .font(.appSubheadline)
                     .fontWeight(.medium)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColor.textStrong)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
-                    .background(Color(hex: 0x2C2C2E), in: Capsule(style: .continuous))
+                    .background(AppColor.elevated, in: Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
             
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black)
+        .background(AppDetailSurface.page)
     }
     
     private var tripListView: some View {
