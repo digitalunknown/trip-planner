@@ -37,21 +37,7 @@ struct NewTripView: View {
             Form {
                 Group {
                 Section {
-                    Label {
-                        HStack {
-                            TextField("Trip name", text: $name)
-                            if !name.isEmpty {
-                                Button {
-                                    name = ""
-                                } label: {
-                                    AppIcon(lucide: "circle-x", size: AppLucide.fieldSize, color: AppColor.textWeak)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    } icon: {
-                        AppIcon(lucide: "type", size: AppLucide.chromeSize, color: .primary)
-                    }
+                    TripNameFieldRow(name: $name)
                     LocationSearchField(
                         text: $destination,
                         latitude: $latitude,
@@ -68,9 +54,12 @@ struct NewTripView: View {
                     .tint(appAccentColor)
                     
                     if isDatesSet {
-                        HStack {
-                            Label("Start date", appIcon: "calendar", color: .primary)
-                            Spacer(minLength: AppSpacing.xs)
+                        AccessibleLabelValueRow(
+                            title: "Start date",
+                            systemImage: "calendar",
+                            iconColor: .primary,
+                            spacerMinLength: AppSpacing.xs
+                        ) {
                             DatePicker(
                                 "",
                                 selection: $startDate,
@@ -81,9 +70,12 @@ struct NewTripView: View {
                             .accessibilityLabel("Start date")
                         }
                         
-                        HStack {
-                            Label("End date", appIcon: "calendar", color: .primary)
-                            Spacer(minLength: AppSpacing.xs)
+                        AccessibleLabelValueRow(
+                            title: "End date",
+                            systemImage: "calendar",
+                            iconColor: .primary,
+                            spacerMinLength: AppSpacing.xs
+                        ) {
                             DatePicker(
                                 "",
                                 selection: $endDate,
@@ -95,9 +87,11 @@ struct NewTripView: View {
                         }
                     } else {
                         Stepper(value: $unscheduledDaysCount, in: 1...30) {
-                            HStack {
-                                Label("Number of days", appIcon: "hash", color: .primary)
-                                Spacer()
+                            AccessibleLabelValueRow(
+                                title: "Number of days",
+                                systemImage: "hash",
+                                iconColor: .primary
+                            ) {
                                 Text("\(unscheduledDaysCount)")
                                     .font(.app(15, weight: .medium))
                                     .foregroundStyle(.secondary)
@@ -163,11 +157,7 @@ struct NewTripView: View {
                                 Label("Choose from Photos", appIcon: "photo.on.rectangle", color: .primary)
                             }
                         } label: {
-                            HStack {
-                                Label("Add cover photo", appIcon: "image-plus", color: .primary)
-                                Spacer()
-                                AppIcon(lucide: "chevrons-up-down", size: AppLucide.fieldSize, color: AppColor.textWeak)
-                            }
+                            AddCoverPhotoRowLabel(showsLeadingIcon: true, iconColor: .primary)
                         }
                     }
                 }
@@ -190,7 +180,7 @@ struct NewTripView: View {
             }
             .appFormPageSpacing()
             .appDetailFormChrome()
-            .navigationTitle("New Trip")
+            .appAccessibilityNavigationTitle("New Trip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
