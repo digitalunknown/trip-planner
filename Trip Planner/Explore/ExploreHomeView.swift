@@ -2,6 +2,7 @@ import MapKit
 import SwiftUI
 import UIKit
 
+/// Root Explore feed. The tab bar shows it only while `FeatureFlags.exploreTabEnabled` is true.
 struct ExploreHomeView: View {
     @State private var picks: [ExploreStaffPick] = []
     @State private var isLoadingRemote = false
