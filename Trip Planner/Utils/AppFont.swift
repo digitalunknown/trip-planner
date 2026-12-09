@@ -89,9 +89,19 @@ extension View {
     }
     
     /// Keeps compact date buttons at their intrinsic width so they don’t collapse to `9/4/26`.
+    /// Accessibility sizes stay inside the row width so a neighboring label is not pushed out.
     func appCompactDateValue() -> some View {
-        labelsHidden()
-            .fixedSize()
+        modifier(CompactDateValueModifier())
+    }
+}
+
+private struct CompactDateValueModifier: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        content
+            .labelsHidden()
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             .datePickerStyle(.compact)
             .appDatePickerFont()
     }

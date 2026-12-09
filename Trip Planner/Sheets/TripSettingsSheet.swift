@@ -81,21 +81,7 @@ struct TripSettingsSheet: View {
             Form {
                 Group {
                 Section {
-                    Label {
-                        HStack {
-                            TextField("Trip name", text: $draftName)
-                            if !draftName.isEmpty {
-                                Button {
-                                    draftName = ""
-                                } label: {
-                                    AppIcon(lucide: "circle-x", size: AppLucide.fieldSize, color: AppColor.textWeak)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    } icon: {
-                        AppIcon(lucide: "type", size: AppLucide.chromeSize, color: .primary)
-                    }
+                    TripNameFieldRow(name: $draftName)
                     LocationSearchField(
                         text: $draftLocation,
                         latitude: $draftLatitude,
@@ -112,9 +98,11 @@ struct TripSettingsSheet: View {
                     .tint(appAccentColor)
                     
                     if draftIsDatesSet {
-                        HStack {
-                            Label("Start date", appIcon: "calendar")
-                            Spacer(minLength: AppSpacing.xs)
+                        AccessibleLabelValueRow(
+                            title: "Start date",
+                            systemImage: "calendar",
+                            spacerMinLength: AppSpacing.xs
+                        ) {
                             DatePicker(
                                 "",
                                 selection: $draftStartDate,
@@ -125,9 +113,11 @@ struct TripSettingsSheet: View {
                             .accessibilityLabel("Start date")
                         }
                         
-                        HStack {
-                            Label("End date", appIcon: "calendar")
-                            Spacer(minLength: AppSpacing.xs)
+                        AccessibleLabelValueRow(
+                            title: "End date",
+                            systemImage: "calendar",
+                            spacerMinLength: AppSpacing.xs
+                        ) {
                             DatePicker(
                                 "",
                                 selection: $draftEndDate,
@@ -139,9 +129,7 @@ struct TripSettingsSheet: View {
                         }
                     } else {
                         Stepper(value: $draftUnscheduledDaysCount, in: 1...30) {
-                            HStack {
-                                Label("Number of days", appIcon: "hash")
-                                Spacer()
+                            AccessibleLabelValueRow(title: "Number of days", systemImage: "hash") {
                                 Text("\(draftUnscheduledDaysCount)")
                                     .font(.app(15, weight: .medium))
                                     .foregroundStyle(.secondary)
@@ -153,9 +141,11 @@ struct TripSettingsSheet: View {
                         Button {
                             showTotalCostsSheet = true
                         } label: {
-                            HStack {
-                                Label("Total cost", appIcon: "wallet")
-                                Spacer()
+                            AccessibleLabelValueRow(
+                                title: "Total cost",
+                                systemImage: "wallet",
+                                keepsValueOnOneLine: true
+                            ) {
                                 Text(totalCostSummaryText)
                                     .foregroundStyle(.primary)
                                     .monospacedDigit()
@@ -167,9 +157,11 @@ struct TripSettingsSheet: View {
                         Button {
                             showActivityDocumentsSheet = true
                         } label: {
-                            HStack {
-                                Label("Documents", appIcon: "files")
-                                Spacer()
+                            AccessibleLabelValueRow(
+                                title: "Documents",
+                                systemImage: "files",
+                                keepsValueOnOneLine: true
+                            ) {
                                 Text("\(documentItems.count)")
                                     .foregroundStyle(.primary)
                                     .monospacedDigit()
@@ -228,11 +220,7 @@ struct TripSettingsSheet: View {
                                 Label("Choose from Photos", menuIcon: "photo.on.rectangle")
                             }
                         } label: {
-                            HStack {
-                                Text("Add cover photo")
-                                Spacer()
-                                AppIcon(lucide: "chevrons-up-down", size: AppLucide.fieldSize, color: AppColor.textWeak)
-                            }
+                            AddCoverPhotoRowLabel()
                         }
                     }
                 }
@@ -250,7 +238,7 @@ struct TripSettingsSheet: View {
             }
             .appFormPageSpacing()
             .appDetailFormChrome()
-            .navigationTitle("Trip Settings")
+            .appAccessibilityNavigationTitle("Trip Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
