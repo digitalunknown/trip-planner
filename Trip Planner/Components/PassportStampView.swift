@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import CoreMotion
-import Sticker
 
 struct PassportStampView: View {
     let destination: String
@@ -125,8 +124,6 @@ struct PassportStampView: View {
                 color: foregroundOnSticker
             )
         
-        // Use a neutral base so the Sticker shader's holographic colors read evenly across the whole circle.
-        // (Using a rainbow base tends to look "localized" to one side once blended + shaded.)
         let holographicBase = RadialGradient(
             colors: [
                 (colorScheme == .dark ? Color(hex: 0x2A2A2A) : Color(hex: 0xF6F6F6)),
@@ -137,22 +134,10 @@ struct PassportStampView: View {
             endRadius: max(1, size * 0.65)
         )
         
-        // Holographic background layer (fills the full circle).
+        // Stamp background layer (fills the full circle).
         let holographicBackground = Circle()
             .fill(holographicBase)
             .frame(width: size, height: size)
-            .stickerEffect()
-            // Sticker tuning (using the package's supported parameters).
-            .stickerScale(3.0)
-            .stickerColorIntensity(2.6)
-            .stickerContrast(1.05)
-            .stickerBlend(0.55)
-            .stickerCheckerScale(5.2)
-            .stickerCheckerIntensity(1.65)
-            .stickerNoiseScale(120)
-            .stickerNoiseIntensity(1.25)
-            .stickerLightIntensity(0.9)
-            .stickerPattern(.diamond)
             // No tilt/3D motion: only a moving shine overlay reacts to device motion.
             .overlay {
                 let dx = motion.roll * (size * 0.22)
