@@ -145,6 +145,7 @@ struct PlacesHomeView: View {
                         LiquidGlassToolbarIconLabel(systemName: "plus")
                     }
                     .liquidGlassToolbarControl()
+                    .accessibilityLabel("Add place")
                 }
             }
         }
@@ -415,7 +416,7 @@ struct PlacesHomeView: View {
             Text("You haven’t added any places yet")
                 .font(.appTitle2)
                 .fontWeight(.bold)
-                .foregroundStyle(.white)
+                .foregroundStyle(AppColor.textStrong)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             
@@ -425,10 +426,10 @@ struct PlacesHomeView: View {
                 Text("Find Places")
                     .font(.appSubheadline)
                     .fontWeight(.medium)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColor.textStrong)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
-                    .background(Color(hex: 0x2C2C2E), in: Capsule(style: .continuous))
+                    .background(AppColor.elevated, in: Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
             
@@ -438,14 +439,14 @@ struct PlacesHomeView: View {
                 Text("New Place")
                     .font(.appSubheadline)
                     .fontWeight(.medium)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(AppColor.textWeak)
             }
             .buttonStyle(.plain)
             
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black)
+        .background(AppDetailSurface.page)
     }
 }
 
