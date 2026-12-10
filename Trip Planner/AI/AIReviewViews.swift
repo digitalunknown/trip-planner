@@ -870,9 +870,13 @@ struct AICreateTripReviewView: View {
         return "\(days) day\(days == 1 ? "" : "s"), unscheduled"
     }
     
-    private var resultSections: [AIResultSection] {
-        let present = Set(items.map(AIResultSection.section(for:)))
-        return AIResultSection.allCases.filter { present.contains($0) }
+    private var dayCount: Int {
+        AIDayMapping.resolvedDayCount(for: trip, promptText: "")
+    }
+    
+    /// Day-by-day sections (stay, Day 1…N, before you go), like the trip board.
+    private var daySections: [AITripReviewGroup] {
+        AITripDayGrouping.sections(for: items, dayCount: dayCount)
     }
     
     var body: some View {
@@ -886,10 +890,10 @@ struct AICreateTripReviewView: View {
                     datesText: datesSummary
                 )
                 
-                ForEach(resultSections) { section in
+                ForEach(daySections) { group in
                     VStack(alignment: .leading, spacing: 12) {
-                        AppSectionHeader(section.title)
-                        ForEach(itemIndices(for: section), id: \.self) { index in
+                        AppSectionHeader(AITripDayGrouping.title(for: group.section, trip: trip))
+                        ForEach(group.indices, id: \.self) { index in
                             tripItemCard(for: $items[index])
                         }
                     }
@@ -952,10 +956,6 @@ struct AICreateTripReviewView: View {
         .task(id: itemID) {
             await AIResultMaps.loadCoverIfNeeded(into: $items, id: itemID)
         }
-    }
-    
-    private func itemIndices(for section: AIResultSection) -> [Int] {
-        items.indices.filter { AIResultSection.section(for: items[$0]) == section }
     }
     
     private func itemSubtitle(for item: PlanDayItem) -> String {
