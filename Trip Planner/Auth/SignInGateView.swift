@@ -22,8 +22,8 @@ struct SignInGateView: View {
                 SignInOnboardingPager(page: $page)
                 
                 SignInOnboardingPageDots(
-                    count: SignInOnboardingPage.allCases.count,
-                    current: page
+                    count: SignInOnboardingPage.visiblePages.count,
+                    current: SignInOnboardingPage.clampedIndex(page)
                 )
                 .padding(.top, AppSpacing.xs)
                 .padding(.bottom, AppSpacing.md)

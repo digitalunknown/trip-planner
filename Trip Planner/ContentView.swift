@@ -52,6 +52,7 @@ struct ContentView: View {
         .environment(\.appAccentColor, accentColor)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .onAppear {
+            enforceVisibleTabSelection()
             CloudSyncPaths.primeICloudContainerIfNeeded()
             CoverAttributionSync.shared.start()
             Task { await auth.refreshCredentialState() }
@@ -79,11 +80,17 @@ struct ContentView: View {
             publishWidgetsIfReady()
         }
         .onChange(of: selectedTab) { _, newTab in
+            let tab = sanitizedTab(newTab)
+            if tab != newTab {
+                selectedTab = tab
+                lastNonSearchTab = tab
+                return
+            }
             Haptics.tabSelectionChanged()
-            if newTab == .search {
+            if tab == .search {
                 isSearchPresented = true
             } else {
-                lastNonSearchTab = newTab
+                lastNonSearchTab = tab
                 if isSearchPresented {
                     isSearchPresented = false
                 }
@@ -93,7 +100,7 @@ struct ContentView: View {
             if !presented {
                 searchText = ""
                 if selectedTab == .search {
-                    selectedTab = lastNonSearchTab
+                    selectedTab = tabAfterLeavingSearch()
                 }
             }
             AppLucide.scheduleSearchChromePatch()
@@ -119,7 +126,7 @@ struct ContentView: View {
     /// Trips / Places also show a liquid-glass AI accessory above the tab bar.
     @available(iOS 18.0, *)
     private var modernTabView: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: selectedTabBinding) {
             Tab(value: RootTab.myTrips) {
                 MyTripsView()
             } label: {
@@ -134,12 +141,14 @@ struct ContentView: View {
                 LucideTabLabel(title: "Places", lucideName: "map-pinned")
             }
             
-            Tab(value: RootTab.explore) {
-                NavigationStack {
-                    ExploreHomeView()
+            if FeatureFlags.exploreTabEnabled {
+                Tab(value: RootTab.explore) {
+                    NavigationStack {
+                        ExploreHomeView()
+                    }
+                } label: {
+                    LucideTabLabel(title: "Explore", lucideName: "compass")
                 }
-            } label: {
-                LucideTabLabel(title: "Explore", lucideName: "compass")
             }
             
             Tab(value: RootTab.trackers) {
@@ -164,11 +173,11 @@ struct ContentView: View {
             }
         }
         .modifier(SearchTabActivationModifier())
-        .modifier(AITabBarAccessoryModifier(selectedTab: selectedTab))
+        .modifier(AITabBarAccessoryModifier(selectedTab: sanitizedTab(selectedTab)))
     }
     
     private var legacyTabView: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: selectedTabBinding) {
             MyTripsView()
                 .tabItem {
                     LucideTabLabel(title: "Trips", lucideName: "map")
@@ -183,13 +192,15 @@ struct ContentView: View {
             }
             .tag(RootTab.places)
             
-            NavigationStack {
-                ExploreHomeView()
+            if FeatureFlags.exploreTabEnabled {
+                NavigationStack {
+                    ExploreHomeView()
+                }
+                .tabItem {
+                    LucideTabLabel(title: "Explore", lucideName: "compass")
+                }
+                .tag(RootTab.explore)
             }
-            .tabItem {
-                LucideTabLabel(title: "Explore", lucideName: "compass")
-            }
-            .tag(RootTab.explore)
 
             NavigationStack {
                 TrackersHomeView()
@@ -211,6 +222,36 @@ struct ContentView: View {
                 LucideTabLabel(title: "Search", lucideName: "search")
             }
             .tag(RootTab.search)
+        }
+    }
+    
+    /// Explore is not in the bar while the flag is off. A selection that still
+    /// points at it (including one restored after Search) falls back to Trips.
+    private func sanitizedTab(_ tab: RootTab) -> RootTab {
+        guard tab == .explore, !FeatureFlags.exploreTabEnabled else { return tab }
+        return .myTrips
+    }
+    
+    private var selectedTabBinding: Binding<RootTab> {
+        Binding(
+            get: { sanitizedTab(selectedTab) },
+            set: { selectedTab = sanitizedTab($0) }
+        )
+    }
+    
+    private func tabAfterLeavingSearch() -> RootTab {
+        let restored = sanitizedTab(lastNonSearchTab)
+        return restored == .search ? .myTrips : restored
+    }
+    
+    private func enforceVisibleTabSelection() {
+        let tab = sanitizedTab(selectedTab)
+        if selectedTab != tab {
+            selectedTab = tab
+        }
+        let restored = sanitizedTab(lastNonSearchTab)
+        if lastNonSearchTab != restored || restored == .search {
+            lastNonSearchTab = restored == .search ? .myTrips : restored
         }
     }
     
