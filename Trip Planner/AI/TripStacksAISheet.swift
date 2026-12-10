@@ -707,7 +707,7 @@ struct TripStacksAISheet: View {
         return """
         \(trimmed)
         
-        Return a full_itinerary draft with at least \(minItems) items for this \(actualDays)-day trip: 1 hotel, a few real restaurants/cafes, activities spread across dayIndex 0…\(actualDays - 1) (not every meal every day), 1 packing checklist, and 1–2 reminders. Include startTime/endTime (HH:mm) on venue activities. Keep notes under 12 words. Never return only a hotel.
+        Return a full_itinerary draft with at least \(minItems) items for this \(actualDays)-day trip: 1 hotel, a real day plan on every dayIndex 0…\(actualDays - 1) (meals and stops in morning-to-night order), 1 packing checklist, and 1–2 reminders. Include startTime/endTime (local HH:mm, 24-hour) on venue activities. Keep notes under 12 words. Never return only a hotel.
         """
     }
     

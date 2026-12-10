@@ -244,8 +244,8 @@ enum PlanDayTiming {
         }
         
         for indices in groups.values {
-            var cursor = dayStartMinutes
             var occupied: [(Int, Int)] = []
+            var endMinutes: [Int: Int] = [:]
             
             for idx in indices {
                 guard let start = items[idx].startTime else { continue }
@@ -257,10 +257,14 @@ enum PlanDayTiming {
                     return startM + defaultDurationMinutes(for: items[idx])
                 }()
                 occupied.append((startM, endM))
-                cursor = max(cursor, endM + gapMinutes)
+                endMinutes[idx] = endM
             }
             occupied.sort { $0.0 < $1.0 }
             
+            // An untimed stop follows the stop before it in the list (or starts
+            // the day) — not the latest timed stop. Slotting after the latest
+            // one put "Start your day with coffee" at 8:45 PM after dinner.
+            var previousEnd = dayStartMinutes - gapMinutes
             for idx in indices {
                 if items[idx].startTime != nil {
                     if let start = items[idx].startTime {
@@ -270,12 +274,19 @@ enum PlanDayTiming {
                             items[idx].endTime = start.addingTimeInterval(TimeInterval(mins * 60))
                         }
                     }
+                    previousEnd = endMinutes[idx] ?? previousEnd
                     continue
                 }
                 
                 let duration = defaultDurationMinutes(for: items[idx])
-                var startM = max(cursor, dayStartMinutes)
-                startM = nextFreeStart(from: startM, duration: duration, occupied: occupied)
+                var startM = nextFreeStart(
+                    from: max(previousEnd + gapMinutes, dayStartMinutes),
+                    duration: duration,
+                    occupied: occupied
+                )
+                if startM > latestStartMinutes {
+                    startM = nextFreeStart(from: dayStartMinutes, duration: duration, occupied: occupied)
+                }
                 if startM > latestStartMinutes {
                     startM = min(latestStartMinutes, dayStartMinutes + occupied.count * 45)
                 }
@@ -284,7 +295,7 @@ enum PlanDayTiming {
                 items[idx].endTime = date(minutes: endM, on: base, calendar: cal)
                 occupied.append((startM, endM))
                 occupied.sort { $0.0 < $1.0 }
-                cursor = endM + gapMinutes
+                previousEnd = endM
             }
         }
     }
