@@ -3,6 +3,10 @@ import Testing
 @testable import Trip_Planner
 
 /// Plan Trip review grouping and Plan Day time filling.
+///
+/// The app target isolates its types to the main actor. These tests call
+/// that code directly, so they run on the main actor too.
+@MainActor
 struct PlanTripDayLayoutTests {
     private func stop(
         _ title: String,

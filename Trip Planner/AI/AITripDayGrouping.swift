@@ -28,9 +28,8 @@ struct AITripReviewGroup: Identifiable, Hashable {
 /// Groups a Plan Trip draft by day, so the review reads like the itinerary
 /// it is ("Day 1", "Day 2", …) instead of a list of picks by category.
 ///
-/// Day placement mirrors `MyTripsView.applySeedItems`, so each stop sits
-/// under the day it will land on when the trip is created. Stays, packing
-/// lists and reminders get their own sections (they land on Day 1).
+/// Stays, packing lists, and reminders get their own sections. Stops and
+/// flights sit on the day the board will use.
 enum AITripDayGrouping {
     static func section(for item: PlanDayItem, dayCount: Int) -> AITripReviewSection {
         switch item.kind {
@@ -76,7 +75,7 @@ enum AITripDayGrouping {
         }
     }
     
-    /// "Day 2", or "Day 2 · Sat, Mar 14" when the trip has dates.
+    /// "Day 2", or "Day 2 · Sat, Mar 13" when the trip has dates.
     static func title(for section: AITripReviewSection, trip: AITripDraft) -> String {
         switch section {
         case .stay:
@@ -94,11 +93,16 @@ enum AITripDayGrouping {
         }
     }
     
+    /// In-range `dayIndex` wins. An index past the last day clamps to that day,
+    /// matching `spreadCreateTripItems` (Plan Trip runs that before this review
+    /// and before `applySeedItems`). Otherwise a "Day N" label in range, then day 0.
     private static func dayIndex(for item: PlanDayItem, dayCount: Int) -> Int {
         let days = max(1, dayCount)
         if let index = item.dayIndex, index >= 0, index < days { return index }
         if let index = item.dayIndex, index >= days { return days - 1 }
-        if let fromLabel = dayIndex(fromLabel: item.dayLabel), fromLabel < days { return fromLabel }
+        if let fromLabel = dayIndex(fromLabel: item.dayLabel), fromLabel >= 0, fromLabel < days {
+            return fromLabel
+        }
         return 0
     }
     
