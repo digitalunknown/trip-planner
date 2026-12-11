@@ -53,7 +53,7 @@ struct TripStacksAIClient {
         // Prefer loose item decoding — model times are often "HH:mm", not ISO-8601.
         if let loose = try? decoder.decode(AIResponseLoose.self, from: data) {
             let strict = loose.toStrict().normalized()
-            if !strict.items.isEmpty || strict.clarificationNeeded || strict.trip != nil {
+            if strict.hasDisplayableResult {
                 return strict
             }
         }
@@ -91,6 +91,10 @@ private struct AIResponseLoose: Codable {
     var trip: AITripDraftLoose?
     var alternatives: [AITripDraftLoose]?
     var routing: AIRoutingLoose?
+    var tripIntent: AITripIntent?
+    var mode: AIProxyMode?
+    var questions: AIClarificationQuestionBox?
+    var partialIntent: AITripIntent?
     
     func toStrict() -> AIResponse {
         AIResponse(
@@ -100,7 +104,11 @@ private struct AIResponseLoose: Codable {
             items: (items ?? []).map { $0.toStrict() },
             trip: trip?.toStrict(),
             alternatives: (alternatives ?? []).map { $0.toStrict() },
-            routing: routing?.toStrict()
+            routing: routing?.toStrict(),
+            tripIntent: tripIntent,
+            mode: mode,
+            questions: questions,
+            partialIntent: partialIntent
         )
     }
 }

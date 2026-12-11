@@ -182,19 +182,63 @@ enum AIReplyCopy {
         }
     }
     
-    static func createTrip(trip: AITripDraft, itemCount: Int) -> String {
+    static func createTrip(trip: AITripDraft, itemCount: Int, assumedDatesNote: String? = nil) -> String {
         let summary = trip.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base: String
         if !summary.isEmpty {
-            return summary
+            base = summary
+        } else {
+            let destination = trip.destination.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = trip.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = destination.isEmpty ? (name.isEmpty ? "your trip" : name) : destination
+            let n = itemCount
+            if n == 0 {
+                base = "I’ve drafted a trip to \(label)."
+            } else {
+                base = "I’ve drafted a trip to \(label) with \(n) starter ideas."
+            }
         }
-        let destination = trip.destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = trip.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = destination.isEmpty ? (name.isEmpty ? "your trip" : name) : destination
-        let n = itemCount
-        if n == 0 {
-            return "I’ve drafted a trip to \(label)."
+        guard let note = assumedDatesNote?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else {
+            return base
         }
-        return "I’ve drafted a trip to \(label) with \(n) starter ideas."
+        return "\(base) \(note)"
+    }
+
+    /// Shown only when the proxy still reports that it assumed a holiday window.
+    static func assumedHolidayDatesNote(start: String, end: String, holiday: String?) -> String {
+        let range = assumedDateRange(start: start, end: end)
+        let name = holiday?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let label = name.isEmpty ? "the holidays" : name
+        return "I picked \(range) for \(label); change the dates anytime."
+    }
+
+    private static func assumedDateRange(start: String, end: String) -> String {
+        guard let startDate = assumedISODate(start), let endDate = assumedISODate(end) else {
+            return "\(start) to \(end)"
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        let sameDay = calendar.isDate(startDate, inSameDayAs: endDate)
+        let sameYear = calendar.component(.year, from: startDate) == calendar.component(.year, from: endDate)
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale.current
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "MMMdy")
+        if sameDay {
+            return formatter.string(from: startDate)
+        }
+        return "\(formatter.string(from: startDate)) to \(formatter.string(from: endDate))"
+    }
+
+    private static func assumedISODate(_ raw: String) -> Date? {
+        let df = DateFormatter()
+        df.calendar = Calendar(identifier: .gregorian)
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.timeZone = TimeZone(secondsFromGMT: 0)
+        df.dateFormat = "yyyy-MM-dd"
+        return df.date(from: String(raw.prefix(10)))
     }
 }
 
