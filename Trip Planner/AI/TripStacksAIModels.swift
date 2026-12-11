@@ -370,19 +370,15 @@ struct AIProxyMode: Codable, Hashable {
     }
 
     init(from decoder: Decoder) throws {
-        guard let c = try? decoder.singleValueContainer() else {
-            rawValue = ""
-            return
+        // Every path delegates to init(rawValue:) so the struct is initialized
+        // exactly once (mixing `rawValue = ...` with `self.init(...)` does not compile).
+        var text = ""
+        if let c = try? decoder.singleValueContainer(),
+           (try? c.decodeNil()) != true,
+           let decoded = try? c.decode(String.self) {
+            text = decoded
         }
-        if (try? c.decodeNil()) == true {
-            rawValue = ""
-            return
-        }
-        if let text = try? c.decode(String.self) {
-            self.init(rawValue: text)
-            return
-        }
-        rawValue = ""
+        self.init(rawValue: text)
     }
 
     func encode(to encoder: Encoder) throws {
