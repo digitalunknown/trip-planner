@@ -14,79 +14,114 @@ enum PlanDayLocationResolver {
         var updated = draft
         let destination = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         
-        for idx in updated.items.indices {
+        // Items are independent, so look them up a few at a time instead of one by
+        // one. Serial lookups (up to six queries per venue plus a 120 ms pause each)
+        // made a 20-stop trip spend 10–30 s here after the server had already answered.
+        // Four searches overlap, still on the main actor MapKit was already using.
+        // Each worker pauses 120 ms before taking another item. Results are written
+        // back by index so completion order cannot reshuffle the itinerary.
+        let maxConcurrent = 4
+        let indices = Array(updated.items.indices)
+        var results: [Int: PlanDayItem] = [:]
+        await withTaskGroup(of: (Int, PlanDayItem?).self) { group in
+            var next = 0
+            func enqueue() {
+                guard next < indices.count else { return }
+                let idx = indices[next]
+                let item = updated.items[idx]
+                next += 1
+                group.addTask { @MainActor in
+                    if Task.isCancelled { return (idx, nil) }
+                    return (idx, await refineItem(item, destination: destination, biasRegion: biasRegion))
+                }
+            }
+            for _ in 0..<min(maxConcurrent, indices.count) { enqueue() }
+            while let (idx, refined) = await group.next() {
+                if let refined { results[idx] = refined }
+                enqueue()
+            }
+        }
+        for (idx, refined) in results { updated.items[idx] = refined }
+        return updated
+    }
+
+    /// Resolve one item. Returns nil when the item is not a venue (left untouched).
+    private static func refineItem(
+        _ original: PlanDayItem,
+        destination: String,
+        biasRegion: MKCoordinateRegion?
+    ) async -> PlanDayItem? {
+        guard original.kind == .activity || original.kind == .place else { return nil }
+        var item = original
+        let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+
+        let currentLocation = item.location.trimmingCharacters(in: .whitespacesAndNewlines)
+        let alreadyStreetLevel = isAlreadyStreetLevel(currentLocation)
+        let queries = searchQueries(
+            title: title,
+            location: currentLocation,
+            destination: destination
+        )
+
+        var resolved = false
+        for query in queries {
             if Task.isCancelled { break }
-            guard updated.items[idx].kind == .activity || updated.items[idx].kind == .place else { continue }
-            
-            let item = updated.items[idx]
-            let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty else { continue }
-            
-            let currentLocation = item.location.trimmingCharacters(in: .whitespacesAndNewlines)
-            let alreadyStreetLevel = isAlreadyStreetLevel(currentLocation)
-            let queries = searchQueries(
-                title: title,
-                location: currentLocation,
+            guard let mapItem = await searchMapItem(
+                query: query,
+                expectedTitle: title,
+                region: biasRegion,
                 destination: destination
-            )
+            ) else { continue }
+            guard let coordinate = mapItemCoordinate(mapItem) else { continue }
             
-            var resolved = false
-            for query in queries {
-                if Task.isCancelled { break }
-                guard let mapItem = await searchMapItem(
-                    query: query,
-                    expectedTitle: title,
-                    region: biasRegion,
-                    destination: destination
-                ) else { continue }
-                guard let coordinate = mapItemCoordinate(mapItem) else { continue }
-                
-                let isPOI = isSpecificEstablishment(mapItem)
-                let aligned = namesAlign(title: title, mapItem: mapItem)
-                
-                // Prefer upgrading location text for named establishments.
-                if isPOI, aligned, !alreadyStreetLevel,
+            let isPOI = isSpecificEstablishment(mapItem)
+            let aligned = namesAlign(title: title, mapItem: mapItem)
+            
+            // Prefer upgrading location text for named establishments.
+            if isPOI, aligned, !alreadyStreetLevel,
+               let refined = refinedLocationString(for: mapItem, fallbackTitle: title) {
+                item.location = refined
+                item.latitude = coordinate.latitude
+                item.longitude = coordinate.longitude
+                resolved = true
+                break
+            }
+            
+            // Street-level (or loose) match: keep location text, still capture coordinates for the map.
+            if alreadyStreetLevel || (isPOI && aligned) {
+                item.latitude = coordinate.latitude
+                item.longitude = coordinate.longitude
+                if !destination.isEmpty,
+                   !currentLocation.localizedCaseInsensitiveContains(destination.split(separator: ",").first.map(String.init) ?? destination),
                    let refined = refinedLocationString(for: mapItem, fallbackTitle: title) {
-                    updated.items[idx].location = refined
-                    updated.items[idx].latitude = coordinate.latitude
-                    updated.items[idx].longitude = coordinate.longitude
-                    resolved = true
-                    break
+                    item.location = refined
                 }
-                
-                // Street-level (or loose) match: keep location text, still capture coordinates for the map.
-                if alreadyStreetLevel || (isPOI && aligned) {
-                    updated.items[idx].latitude = coordinate.latitude
-                    updated.items[idx].longitude = coordinate.longitude
-                    if !destination.isEmpty,
-                       !currentLocation.localizedCaseInsensitiveContains(destination.split(separator: ",").first.map(String.init) ?? destination),
-                       let refined = refinedLocationString(for: mapItem, fallbackTitle: title) {
-                        updated.items[idx].location = refined
-                    }
-                    resolved = true
-                    break
-                }
+                resolved = true
+                break
             }
-            
-            // MapKit found nothing usable — treat as a real negative, not a silent pass-through.
-            if !resolved, shouldRequireMapVerification(item) {
-                let prior = updated.items[idx].confidence ?? 0.7
-                updated.items[idx].confidence = min(prior, 0.15)
-                if updated.items[idx].notes.range(
-                    of: #"unverified"#,
-                    options: [.caseInsensitive, .regularExpression]
-                ) == nil {
-                    let note = updated.items[idx].notes.trimmingCharacters(in: .whitespacesAndNewlines)
-                    updated.items[idx].notes = note.isEmpty
-                        ? "Unverified location"
-                        : "\(note) · Unverified location"
-                }
+        }
+
+        // MapKit found nothing usable — treat as a real negative, not a silent pass-through.
+        if !resolved, shouldRequireMapVerification(original) {
+            let prior = item.confidence ?? 0.7
+            item.confidence = min(prior, 0.15)
+            if item.notes.range(
+                of: #"unverified"#,
+                options: [.caseInsensitive, .regularExpression]
+            ) == nil {
+                let note = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                item.notes = note.isEmpty
+                    ? "Unverified location"
+                    : "\(note) · Unverified location"
             }
-            
-            try? await Task.sleep(nanoseconds: 120_000_000)
         }
         
-        return updated
+        // Small pause between lookups on the same worker; MapKit throttles bursts.
+        if !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 120_000_000)
+        }
+        return item
     }
     
     /// Venue-like activities/places that should resolve on Apple Maps.

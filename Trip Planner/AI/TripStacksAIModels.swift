@@ -157,6 +157,13 @@ struct AIRequest: Codable {
     var facts: PlanDayFacts
     /// Only sent when the prompt actually measures distance from the user.
     var userLocation: AIUserLocation?
+    /// Hint for Plan Trip. The proxy classifies the ask itself: discovery comes
+    /// back as ideas, and an underspecified holiday can come back as questions.
+    /// Omitted unless true, so other modes stay identical on the wire.
+    var requireItinerary: Bool?
+    /// Answers from a clarifying-question turn, keyed by question id.
+    /// Omitted on the first request and when empty.
+    var clarificationAnswers: [String: String]?
     
     init(
         mode: AIMode,
@@ -169,8 +176,12 @@ struct AIRequest: Codable {
         existingPlaces: [AIPlaceSummary] = [],
         existingTrips: [AITripSummary] = [],
         facts: PlanDayFacts = PlanDayFacts(),
-        userLocation: AIUserLocation? = nil
+        userLocation: AIUserLocation? = nil,
+        requireItinerary: Bool? = nil,
+        clarificationAnswers: [String: String]? = nil
     ) {
+        self.requireItinerary = requireItinerary
+        self.clarificationAnswers = clarificationAnswers
         self.mode = mode
         self.text = text
         self.rawText = rawText
@@ -182,6 +193,61 @@ struct AIRequest: Codable {
         self.existingTrips = existingTrips
         self.facts = facts
         self.userLocation = userLocation
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case mode, text, rawText, scopeHint, tripContext, preferences
+        case existingItems, existingPlaces, existingTrips, facts, userLocation
+        case requireItinerary, clarificationAnswers
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decode(AIMode.self, forKey: .mode)
+        text = try c.decode(String.self, forKey: .text)
+        rawText = try c.decodeIfPresent(String.self, forKey: .rawText)
+        scopeHint = try c.decodeIfPresent(String.self, forKey: .scopeHint) ?? ""
+        tripContext = try c.decodeIfPresent(PlanDayTripContext.self, forKey: .tripContext)
+        preferences = try c.decodeIfPresent(PlanDayUserPreferences.self, forKey: .preferences)
+        existingItems = try c.decodeIfPresent([PlanDayItem].self, forKey: .existingItems) ?? []
+        existingPlaces = try c.decodeIfPresent([AIPlaceSummary].self, forKey: .existingPlaces) ?? []
+        existingTrips = try c.decodeIfPresent([AITripSummary].self, forKey: .existingTrips) ?? []
+        facts = try c.decodeIfPresent(PlanDayFacts.self, forKey: .facts) ?? PlanDayFacts()
+        userLocation = try c.decodeIfPresent(AIUserLocation.self, forKey: .userLocation)
+        requireItinerary = try c.decodeIfPresent(Bool.self, forKey: .requireItinerary)
+        clarificationAnswers = try c.decodeIfPresent([String: String].self, forKey: .clarificationAnswers)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(mode, forKey: .mode)
+        try c.encode(text, forKey: .text)
+        try c.encodeNullable(rawText, forKey: .rawText)
+        try c.encode(scopeHint, forKey: .scopeHint)
+        try c.encodeNullable(tripContext, forKey: .tripContext)
+        try c.encodeNullable(preferences, forKey: .preferences)
+        try c.encode(existingItems, forKey: .existingItems)
+        try c.encode(existingPlaces, forKey: .existingPlaces)
+        try c.encode(existingTrips, forKey: .existingTrips)
+        try c.encode(facts, forKey: .facts)
+        try c.encodeNullable(userLocation, forKey: .userLocation)
+        if let requireItinerary {
+            try c.encode(requireItinerary, forKey: .requireItinerary)
+        }
+        if let clarificationAnswers, !clarificationAnswers.isEmpty {
+            try c.encode(clarificationAnswers, forKey: .clarificationAnswers)
+        }
+    }
+}
+
+private extension KeyedEncodingContainer {
+    /// Writes null for a missing optional, matching the synthesized request body.
+    mutating func encodeNullable<T: Encodable>(_ value: T?, forKey key: Key) throws {
+        if let value {
+            try encode(value, forKey: key)
+        } else {
+            try encodeNil(forKey: key)
+        }
     }
 }
 
@@ -215,6 +281,339 @@ struct AIRouting: Codable, Hashable {
     }
 }
 
+/// What the proxy understood from the ask (length, dates, pace) and whether the plan met it.
+/// Missing keys, nulls, and unexpected types become defaults so an older proxy
+/// response — or a partial `partialIntent` — cannot fail the rest of the payload.
+struct AITripIntent: Codable, Hashable {
+    var days: Int?
+    var startDate: String?
+    var endDate: String?
+    /// True when the user named a holiday but no dates, so the proxy picked a window.
+    var datesAssumed: Bool
+    var holiday: String?
+    var pace: String?
+    /// True when every requested day has stops; the app can skip its own refill.
+    var satisfied: Bool
+    var issues: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case days, startDate, endDate, datesAssumed, holiday, pace, satisfied, issues
+    }
+
+    init(
+        days: Int? = nil,
+        startDate: String? = nil,
+        endDate: String? = nil,
+        datesAssumed: Bool = false,
+        holiday: String? = nil,
+        pace: String? = nil,
+        satisfied: Bool = false,
+        issues: [String] = []
+    ) {
+        self.days = days
+        self.startDate = startDate
+        self.endDate = endDate
+        self.datesAssumed = datesAssumed
+        self.holiday = holiday
+        self.pace = pace
+        self.satisfied = satisfied
+        self.issues = issues
+    }
+
+    init(from decoder: Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
+            self.init()
+            return
+        }
+        self.init(
+            days: Self.lossy(Int.self, from: c, forKey: .days),
+            startDate: Self.lossy(String.self, from: c, forKey: .startDate),
+            endDate: Self.lossy(String.self, from: c, forKey: .endDate),
+            datesAssumed: Self.lossy(Bool.self, from: c, forKey: .datesAssumed) ?? false,
+            holiday: Self.lossy(String.self, from: c, forKey: .holiday),
+            pace: Self.lossy(String.self, from: c, forKey: .pace),
+            satisfied: Self.lossy(Bool.self, from: c, forKey: .satisfied) ?? false,
+            issues: Self.lossy([String].self, from: c, forKey: .issues) ?? []
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(days, forKey: .days)
+        try c.encodeIfPresent(startDate, forKey: .startDate)
+        try c.encodeIfPresent(endDate, forKey: .endDate)
+        try c.encode(datesAssumed, forKey: .datesAssumed)
+        try c.encodeIfPresent(holiday, forKey: .holiday)
+        try c.encodeIfPresent(pace, forKey: .pace)
+        try c.encode(satisfied, forKey: .satisfied)
+        try c.encode(issues, forKey: .issues)
+    }
+
+    private static func lossy<T: Decodable>(
+        _ type: T.Type,
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> T? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        return try? container.decode(T.self, forKey: key)
+    }
+}
+
+/// Proxy answer shape. Unknown or non-string values decode as empty so an
+/// older response without `mode` still loads.
+struct AIProxyMode: Codable, Hashable {
+    var rawValue: String
+
+    init(rawValue: String) {
+        self.rawValue = rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    init(from decoder: Decoder) throws {
+        // Every path delegates to init(rawValue:) so the struct is initialized
+        // exactly once (mixing `rawValue = ...` with `self.init(...)` does not compile).
+        var text = ""
+        if let c = try? decoder.singleValueContainer(),
+           (try? c.decodeNil()) != true,
+           let decoded = try? c.decode(String.self) {
+            text = decoded
+        }
+        self.init(rawValue: text)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+
+    var isClarify: Bool {
+        rawValue == "clarify" || rawValue == "clarification" || rawValue == "clarification_needed"
+    }
+
+    var isDiscovery: Bool {
+        switch rawValue {
+        case "discover", "discovery", "ideas", "idea", "recommendations", "recommendation",
+             "places", "destination_discovery", "place_discovery", "options_list":
+            return true
+        default:
+            return false
+        }
+    }
+
+    var isItinerary: Bool {
+        switch rawValue {
+        case "itinerary", "trip", "create_trip", "full_itinerary", "plan":
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+struct AIClarificationOption: Codable, Hashable, Identifiable {
+    var label: String
+    var value: String
+
+    var id: String { "\(label)\u{1}\(value)" }
+
+    private enum CodingKeys: String, CodingKey {
+        case label, value, text
+    }
+
+    init(label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+
+    /// "Something else" opens the free-text field instead of sending that label.
+    var isCustomChoice: Bool {
+        let labelKey = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let valueKey = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let sentinels: Set<String> = [
+            "something else", "something different", "other", "custom",
+            "type your own", "i'll type it", "ill type it"
+        ]
+        return valueKey.isEmpty || sentinels.contains(labelKey) || sentinels.contains(valueKey)
+    }
+
+    init(from decoder: Decoder) throws {
+        // Keyed first. A failed keyed lookup does not consume the decoder, so a
+        // string option can still decode. The reverse order drops object options.
+        if let c = try? decoder.container(keyedBy: CodingKeys.self) {
+            let label = Self.lossyString(c, .label) ?? Self.lossyString(c, .text) ?? ""
+            let value = Self.lossyString(c, .value) ?? label
+            let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.init(
+                label: trimmedLabel.isEmpty ? trimmedValue : trimmedLabel,
+                value: trimmedValue.isEmpty ? trimmedLabel : trimmedValue
+            )
+            return
+        }
+        if let text = try? decoder.singleValueContainer().decode(String.self) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.init(label: trimmed, value: trimmed)
+            return
+        }
+        self.init(label: "", value: "")
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(label, forKey: .label)
+        try c.encode(value, forKey: .value)
+    }
+
+    private static func lossyString(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys
+    ) -> String? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        return try? container.decode(String.self, forKey: key)
+    }
+}
+
+struct AIClarificationQuestion: Codable, Hashable, Identifiable {
+    var id: String
+    var prompt: String
+    var options: [AIClarificationOption]
+    var allowsCustom: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case id, prompt, question, options, allowsCustom
+    }
+
+    init(id: String, prompt: String, options: [AIClarificationOption], allowsCustom: Bool) {
+        self.id = id
+        self.prompt = prompt
+        self.options = options
+        self.allowsCustom = allowsCustom
+    }
+
+    var isAskable: Bool {
+        let trimmedID = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedID.isEmpty else { return false }
+        let usableOptions = options.contains { !$0.label.isEmpty || !$0.value.isEmpty }
+        return usableOptions || allowsCustom
+    }
+
+    /// A typed answer is allowed when the proxy says so, or when an option is the
+    /// "something else" chip that would otherwise have nowhere to go.
+    var acceptsFreeText: Bool {
+        allowsCustom || options.contains(where: \.isCustomChoice)
+    }
+
+    /// Custom text wins over a tapped chip. Empty means the question is still open.
+    func resolvedValue(selection: String?, custom: String?) -> String? {
+        let typed = custom?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !typed.isEmpty { return typed }
+        let picked = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return picked.isEmpty ? nil : picked
+    }
+
+    init(from decoder: Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
+            self.init(id: "", prompt: "", options: [], allowsCustom: false)
+            return
+        }
+        let id = (Self.lossyString(c, .id) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let prompt = (Self.lossyString(c, .prompt) ?? Self.lossyString(c, .question) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.init(
+            id: id,
+            prompt: prompt,
+            options: Self.lossyOptions(c),
+            allowsCustom: Self.lossyBool(c, .allowsCustom) ?? false
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(prompt, forKey: .prompt)
+        try c.encode(options, forKey: .options)
+        try c.encode(allowsCustom, forKey: .allowsCustom)
+    }
+
+    private static func lossyString(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys
+    ) -> String? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        return try? container.decode(String.self, forKey: key)
+    }
+
+    private static func lossyBool(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys
+    ) -> Bool? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        if let value = try? container.decode(Bool.self, forKey: key) { return value }
+        if let number = try? container.decode(Int.self, forKey: key) { return number != 0 }
+        if let text = try? container.decode(String.self, forKey: key) {
+            switch text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "true", "yes", "1": return true
+            case "false", "no", "0": return false
+            default: return nil
+            }
+        }
+        return nil
+    }
+
+    private static func lossyOptions(_ container: KeyedDecodingContainer<CodingKeys>) -> [AIClarificationOption] {
+        guard container.contains(.options) else { return [] }
+        if (try? container.decodeNil(forKey: .options)) == true { return [] }
+        if let options = try? container.decode([AIClarificationOption].self, forKey: .options) {
+            return options.filter { !$0.label.isEmpty || !$0.value.isEmpty }
+        }
+        if let labels = try? container.decode([String].self, forKey: .options) {
+            return labels
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .map { AIClarificationOption(label: $0, value: $0) }
+        }
+        return []
+    }
+}
+
+/// `questions` may be an array, one object, or something older clients ignore.
+struct AIClarificationQuestionBox: Codable, Hashable {
+    var questions: [AIClarificationQuestion]
+
+    init(questions: [AIClarificationQuestion]) {
+        self.questions = questions.filter(\.isAskable)
+    }
+
+    init(from decoder: Decoder) throws {
+        if var array = try? decoder.unkeyedContainer() {
+            var parsed: [AIClarificationQuestion] = []
+            while !array.isAtEnd {
+                guard let nested = try? array.superDecoder() else { break }
+                if let question = try? AIClarificationQuestion(from: nested) {
+                    parsed.append(question)
+                }
+            }
+            self.init(questions: parsed)
+            return
+        }
+        if let one = try? AIClarificationQuestion(from: decoder) {
+            self.init(questions: [one])
+            return
+        }
+        self.init(questions: [])
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.unkeyedContainer()
+        for question in questions {
+            try c.encode(question)
+        }
+    }
+}
+
 struct AIResponse: Codable {
     var intent: String
     var clarificationNeeded: Bool
@@ -223,6 +622,13 @@ struct AIResponse: Codable {
     var trip: AITripDraft?
     var alternatives: [AITripDraft]
     var routing: AIRouting?
+    var tripIntent: AITripIntent?
+    /// Classified answer shape (`clarify`, `discover`, …). Absent on older proxies.
+    var mode: AIProxyMode?
+    /// Structured follow-up questions. Absent on older proxies.
+    var questions: AIClarificationQuestionBox?
+    /// Whatever the proxy had already understood when it asked a question.
+    var partialIntent: AITripIntent?
     
     init(
         intent: String = "",
@@ -231,8 +637,16 @@ struct AIResponse: Codable {
         items: [PlanDayItem] = [],
         trip: AITripDraft? = nil,
         alternatives: [AITripDraft] = [],
-        routing: AIRouting? = nil
+        routing: AIRouting? = nil,
+        tripIntent: AITripIntent? = nil,
+        mode: AIProxyMode? = nil,
+        questions: AIClarificationQuestionBox? = nil,
+        partialIntent: AITripIntent? = nil
     ) {
+        self.tripIntent = tripIntent
+        self.mode = mode
+        self.questions = questions
+        self.partialIntent = partialIntent
         self.intent = intent
         self.clarificationNeeded = clarificationNeeded
         self.clarificationPrompt = clarificationPrompt
@@ -240,6 +654,63 @@ struct AIResponse: Codable {
         self.trip = trip
         self.alternatives = alternatives
         self.routing = routing
+    }
+
+    var clarificationQuestions: [AIClarificationQuestion] {
+        questions?.questions.filter(\.isAskable) ?? []
+    }
+
+    /// A payload the sheet can show. Older responses still qualify via items, trip, or the legacy prompt.
+    var hasDisplayableResult: Bool {
+        !items.isEmpty
+            || clarificationNeeded
+            || trip != nil
+            || !clarificationQuestions.isEmpty
+            || mode?.isClarify == true
+            || presentsDiscoveryIdeas
+    }
+
+    /// Destination and place ideas. Intent wins over the `requireItinerary` hint,
+    /// including when the proxy still attaches a trip shell for older clients.
+    var presentsDiscoveryIdeas: Bool {
+        if !clarificationQuestions.isEmpty || mode?.isClarify == true { return false }
+        if routing?.isRecommendation == true { return true }
+        if mode?.isDiscovery == true { return true }
+        if Self.isDiscoveryDeliverable(routing?.deliverable) { return true }
+        if Self.isDiscoveryIntent(intent) { return true }
+        return false
+    }
+
+    /// The proxy picked dates itself. Questions replace this; the sheet only
+    /// mentions it when a trip is actually shown.
+    var reportsAssumedDates: Bool {
+        guard clarificationQuestions.isEmpty, mode?.isClarify != true else { return false }
+        return (tripIntent ?? partialIntent)?.datesAssumed == true
+    }
+
+    var assumedHolidayName: String? {
+        let name = (tripIntent ?? partialIntent)?.holiday?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? nil : name
+    }
+
+    private static func isDiscoveryDeliverable(_ raw: String?) -> Bool {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "destinations", "stays", "restaurants", "activities", "mixed_places":
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isDiscoveryIntent(_ raw: String) -> Bool {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "destination_discovery", "place_discovery", "stay_recommendations",
+             "restaurant_recommendations", "activity_recommendations", "options_list":
+            return true
+        default:
+            return false
+        }
     }
 }
 

@@ -31,6 +31,10 @@ struct TripStacksAISheet: View {
     @State private var errorText: String?
     @State private var loaderStep: Int = 0
     @State private var clarificationPrompt: String?
+    @State private var clarificationQuestions: [AIClarificationQuestion] = []
+    @State private var clarificationSourcePrompt: String = ""
+    @State private var clarificationSelections: [String: String] = [:]
+    @State private var clarificationCustomText: [String: String] = [:]
     @State private var responseIntent: String = ""
     @State private var aiReplyText: String = ""
     
@@ -269,7 +273,8 @@ struct TripStacksAISheet: View {
                 }
                 
                 VStack(spacing: 10) {
-                    if let clarificationPrompt, !clarificationPrompt.isEmpty, !isProcessing {
+                    if clarificationQuestions.isEmpty,
+                       let clarificationPrompt, !clarificationPrompt.isEmpty, !isProcessing {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "questionmark.circle.fill")
                                 .foregroundStyle(.secondary)
@@ -377,8 +382,17 @@ struct TripStacksAISheet: View {
     
     private var idleContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(quickChips) { chip in
-                quickPromptRow(chip)
+            if clarificationQuestions.isEmpty {
+                ForEach(quickChips) { chip in
+                    quickPromptRow(chip)
+                }
+            } else {
+                AIClarificationQuestionsView(
+                    questions: clarificationQuestions,
+                    selections: $clarificationSelections,
+                    customText: $clarificationCustomText,
+                    onCommit: commitClarificationAnswers
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -502,8 +516,12 @@ struct TripStacksAISheet: View {
                         }
                 }
             )
-            .onChange(of: promptText) { _, _ in
+            .onChange(of: promptText) { _, newValue in
                 updatePromptEditorHeight()
+                let edited = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clarificationQuestions.isEmpty, edited != clarificationSourcePrompt {
+                    clearClarification()
+                }
             }
             .onAppear {
                 updatePromptEditorHeight()
@@ -523,7 +541,15 @@ struct TripStacksAISheet: View {
                     Haptics.bump()
                     if isProcessing {
                         stopAIRun()
-                    } else {
+                    } else if let answers = pendingClarificationAnswers() {
+                        runTask = Task {
+                            await run(
+                                prompt: clarificationSourcePrompt,
+                                displayText: promptText,
+                                clarificationAnswers: answers
+                            )
+                        }
+                    } else if clarificationQuestions.isEmpty {
                         runTask = Task { await run(prompt: promptText) }
                     }
                 }
@@ -859,7 +885,43 @@ struct TripStacksAISheet: View {
         }
     }
     
-    private func run(prompt: String, displayText: String? = nil, ignoreTripContext: Bool = false) async {
+    private func clearClarification() {
+        clarificationQuestions = []
+        clarificationSourcePrompt = ""
+        clarificationSelections = [:]
+        clarificationCustomText = [:]
+    }
+
+    /// Answers for the question set on screen, when the composer still holds the original prompt.
+    private func pendingClarificationAnswers() -> [String: String]? {
+        guard !clarificationQuestions.isEmpty else { return nil }
+        let visible = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard visible == clarificationSourcePrompt else { return nil }
+        var answers: [String: String] = [:]
+        for question in clarificationQuestions {
+            guard let value = question.resolvedValue(
+                selection: clarificationSelections[question.id],
+                custom: clarificationCustomText[question.id]
+            ) else { return nil }
+            answers[question.id] = value
+        }
+        return answers.isEmpty ? nil : answers
+    }
+
+    private func commitClarificationAnswers(_ answers: [String: String]) {
+        let prompt = clarificationSourcePrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, !answers.isEmpty else { return }
+        runTask = Task {
+            await run(prompt: prompt, displayText: promptText, clarificationAnswers: answers)
+        }
+    }
+
+    private func run(
+        prompt: String,
+        displayText: String? = nil,
+        ignoreTripContext: Bool = false,
+        clarificationAnswers: [String: String]? = nil
+    ) async {
         let raw = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
         
@@ -879,6 +941,9 @@ struct TripStacksAISheet: View {
             isProcessing = true
             errorText = nil
             clarificationPrompt = nil
+            if clarificationAnswers == nil {
+                clearClarification()
+            }
             promptText = visible.isEmpty ? raw : visible
             if mode != .placeFinder {
                 placeFinderBiasRegion = nil
@@ -959,7 +1024,9 @@ struct TripStacksAISheet: View {
             existingItems: mode == .planDay ? existingItems : [],
             existingPlaces: mode == .placeFinder ? existingPlaces : [],
             existingTrips: mode == .createTrip ? existingTrips : [],
-            userLocation: origin
+            userLocation: origin,
+            requireItinerary: mode == .createTrip ? true : nil,
+            clarificationAnswers: clarificationAnswers
         )
         
         do {
@@ -970,9 +1037,24 @@ struct TripStacksAISheet: View {
                 aiUsage.consumeCredit(isPremium: premium.isPremium)
             }
             
-            if response.clarificationNeeded {
+            if !response.clarificationQuestions.isEmpty {
                 await MainActor.run {
                     guard generation == runGeneration else { return }
+                    clarificationQuestions = response.clarificationQuestions
+                    clarificationSourcePrompt = raw
+                    clarificationSelections = [:]
+                    clarificationCustomText = [:]
+                    clarificationPrompt = nil
+                    promptText = raw
+                    isProcessing = false
+                }
+                return
+            }
+
+            if response.clarificationNeeded || response.mode?.isClarify == true {
+                await MainActor.run {
+                    guard generation == runGeneration else { return }
+                    clearClarification()
                     clarificationPrompt = response.clarificationPrompt.isEmpty
                         ? "Can you add a bit more detail?"
                         : response.clarificationPrompt
@@ -981,6 +1063,13 @@ struct TripStacksAISheet: View {
                 return
             }
             
+            let stillCurrent = await MainActor.run { () -> Bool in
+                guard generation == runGeneration else { return false }
+                clearClarification()
+                return true
+            }
+            guard stillCurrent else { return }
+
             switch mode {
             case .planDay:
                 let sanitized = sanitizePlanItems(response.items)
@@ -1088,9 +1177,9 @@ struct TripStacksAISheet: View {
                 }
                 
             case .createTrip:
-                // The ask was discovery ("where should we go within 5 hours of me"),
-                // so show the picks. Forcing a one-destination itinerary here is wrong.
-                if response.routing?.isRecommendation == true {
+                // The proxy classifies the ask. requireItinerary is only a hint, so a
+                // discovery answer ("where should we go") is shown as ideas, not a trip.
+                if response.presentsDiscoveryIdeas {
                     await presentRecommendations(
                         response.items,
                         prompt: raw,
@@ -1129,8 +1218,11 @@ struct TripStacksAISheet: View {
                     destination: trip.destination
                 )
                 
-                // Thin count — refill once (server may still under-deliver without schema deploy).
-                if createTripNeedsRefill(seeds, dayCount: dayCount) {
+                // Thin count — refill once. When the proxy reports the plan already covers every
+                // requested day, skip the extra full round trip.
+                if response.tripIntent?.satisfied != true,
+                   response.partialIntent?.satisfied != true,
+                   createTripNeedsRefill(seeds, dayCount: dayCount) {
                     let fillText = createTripFillPrompt(
                         trip: trip,
                         dayCount: dayCount,
@@ -1143,10 +1235,13 @@ struct TripStacksAISheet: View {
                         text: fillText,
                         rawText: fillText,
                         preferences: prefs.isEmpty ? nil : prefs,
-                        existingTrips: existingTrips
+                        existingTrips: existingTrips,
+                        requireItinerary: true
                     )
                     if let fillResponse = try? await client.generate(fillRequest),
-                       !fillResponse.clarificationNeeded {
+                       !fillResponse.clarificationNeeded,
+                       fillResponse.clarificationQuestions.isEmpty,
+                       !fillResponse.presentsDiscoveryIdeas {
                         let fillSeeds = AIDayMapping.applyNamedStay(
                             AIDayMapping.spreadCreateTripItems(
                                 sanitizePlanItems(fillResponse.items),
@@ -1200,10 +1295,13 @@ struct TripStacksAISheet: View {
                         text: locationFill,
                         rawText: locationFill,
                         preferences: prefs.isEmpty ? nil : prefs,
-                        existingTrips: existingTrips
+                        existingTrips: existingTrips,
+                        requireItinerary: true
                     )
                     if let locResponse = try? await client.generate(locRequest),
-                       !locResponse.clarificationNeeded {
+                       !locResponse.clarificationNeeded,
+                       locResponse.clarificationQuestions.isEmpty,
+                       !locResponse.presentsDiscoveryIdeas {
                         let locSeeds = AIDayMapping.applyNamedStay(
                             AIDayMapping.spreadCreateTripItems(
                                 sanitizePlanItems(locResponse.items),
@@ -1223,6 +1321,15 @@ struct TripStacksAISheet: View {
                     }
                 }
                 
+                let assumedDatesNote: String? = {
+                    guard response.reportsAssumedDates, trip.isDatesSet,
+                          let start = trip.startDate, let end = trip.endDate else { return nil }
+                    return AIReplyCopy.assumedHolidayDatesNote(
+                        start: start,
+                        end: end,
+                        holiday: response.assumedHolidayName
+                    )
+                }()
                 var timedSeeds = AIDayMapping.applyNamedStay(
                     refinedSeeds.items,
                     fromPrompt: raw,
@@ -1233,7 +1340,11 @@ struct TripStacksAISheet: View {
                 try Task.checkCancellation()
                 await MainActor.run {
                     guard generation == runGeneration else { return }
-                    aiReplyText = AIReplyCopy.createTrip(trip: trip, itemCount: timedSeeds.count)
+                    aiReplyText = AIReplyCopy.createTrip(
+                        trip: trip,
+                        itemCount: timedSeeds.count,
+                        assumedDatesNote: assumedDatesNote
+                    )
                     tripDraft = trip
                     tripSeedItems = timedSeeds
                     showTripPreview = true

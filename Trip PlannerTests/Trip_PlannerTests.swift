@@ -6,7 +6,7 @@
 //
 
 import Testing
-@testable import Trip_Planner
+@testable import TripStacks
 
 struct Trip_PlannerTests {
 
