@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Trip_Planner
+@testable import TripStacks
 
 /// Plan Trip intent: older proxy payloads still decode, discovery stays ideas,
 /// and clarifying questions round-trip into `clarificationAnswers`.
