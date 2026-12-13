@@ -1082,7 +1082,7 @@ struct TripStacksAISheet: View {
                     }
                     return
                 }
-                var mapped = AIDayMapping.assignDayIDs(
+                let mapped = AIDayMapping.assignDayIDs(
                     to: sanitized,
                     dayOptions: dayOptions,
                     defaultDayID: defaultDayID
@@ -1356,7 +1356,7 @@ struct TripStacksAISheet: View {
             await MainActor.run {
                 guard generation == runGeneration else { return }
                 // Surface paywall/out-of-credits immediately on server 402.
-                if case let .http(status, body) = (error as? TripStacksAIError) {
+                if case let .http(status, _) = (error as? TripStacksAIError) {
                     if status == 402 {
                         showPaywall = true
                         // Optional: mark local meter as capped so UI reflects limit reached.

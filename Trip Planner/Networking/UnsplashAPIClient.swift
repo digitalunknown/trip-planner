@@ -1,6 +1,6 @@
 import Foundation
 
-struct UnsplashAPIClient {
+nonisolated struct UnsplashAPIClient {
     enum ClientError: LocalizedError {
         case invalidResponse
         case http(status: Int, body: String)
@@ -57,7 +57,7 @@ struct UnsplashAPIClient {
     }
 }
 
-struct UnsplashSearchResponse: Codable, Hashable {
+nonisolated struct UnsplashSearchResponse: Codable, Hashable {
     var query: String
     var page: Int
     var per_page: Int
@@ -66,7 +66,7 @@ struct UnsplashSearchResponse: Codable, Hashable {
     var results: [UnsplashPhoto]
 }
 
-struct UnsplashPhoto: Codable, Hashable, Identifiable {
+nonisolated struct UnsplashPhoto: Codable, Hashable, Identifiable {
     var id: String
     var width: Int?
     var height: Int?
@@ -79,17 +79,17 @@ struct UnsplashPhoto: Codable, Hashable, Identifiable {
     var download_location: String?
 }
 
-struct UnsplashPhotoURLs: Codable, Hashable {
+nonisolated struct UnsplashPhotoURLs: Codable, Hashable {
     var small: String?
     var regular: String?
 }
 
-struct UnsplashPhotoUser: Codable, Hashable {
+nonisolated struct UnsplashPhotoUser: Codable, Hashable {
     var name: String
     var profile_url: String
 }
 
-private struct UnsplashTrackDownloadRequest: Codable {
+private nonisolated struct UnsplashTrackDownloadRequest: Codable {
     let download_location: String
 }
 

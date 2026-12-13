@@ -1,6 +1,6 @@
 import Foundation
 
-struct ExpertTipsClient {
+nonisolated struct ExpertTipsClient {
     static let defaultEndpoint = URL(string: "https://trip-planner-ai-proxy.vercel.app/api/expert-tips")!
     
     let endpoint: URL

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Remote Expert Tips feed payload (`GET /api/expert-tips`).
-struct ExpertTipsFeedResponse: Codable, Hashable {
+nonisolated struct ExpertTipsFeedResponse: Codable, Hashable {
     var version: Int?
     var updatedAt: String?
     var tips: [ExpertTip]
@@ -34,7 +34,7 @@ struct ExpertTipsFeedResponse: Codable, Hashable {
     }
 }
 
-private struct ExpertTipDiscardedJSONValue: Decodable {
+private nonisolated struct ExpertTipDiscardedJSONValue: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() { return }
@@ -47,7 +47,7 @@ private struct ExpertTipDiscardedJSONValue: Decodable {
     }
 }
 
-struct ExpertTip: Identifiable, Hashable, Codable {
+nonisolated struct ExpertTip: Identifiable, Hashable, Codable {
     let id: String
     let placeName: String
     let aliases: [String]

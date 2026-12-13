@@ -437,7 +437,7 @@ struct AIProxyMode: Codable, Hashable {
         // exactly once (mixing `rawValue = ...` with `self.init(...)` does not compile).
         var text = ""
         if let c = try? decoder.singleValueContainer(),
-           (try? c.decodeNil()) != true,
+           !c.decodeNil(),
            let decoded = try? c.decode(String.self) {
             text = decoded
         }
@@ -1049,7 +1049,7 @@ enum AIDayMapping {
         let y2 = y2Range.flatMap { Int(raw[$0]) }
         let refYear = calendar.component(.year, from: today)
 
-        var startYear = y1 ?? refYear
+        let startYear = y1 ?? refYear
         var endYear = y2 ?? startYear
         if y2 == nil, endMonth < startMonth {
             endYear = startYear + 1
@@ -1178,7 +1178,7 @@ extension PlaceType {
 extension PlanDayItem {
     /// Treat API `kind: "place"` as an activity-shaped item carrying `category`.
     static func normalizingPlaceKind(_ item: PlanDayItem) -> PlanDayItem {
-        var copy = item
+        let copy = item
         if copy.kind == .activity, copy.category.isEmpty == false {
             return copy
         }

@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-enum KeychainHelper {
+nonisolated enum KeychainHelper {
     private static let service = "com.tripstacks.tripplanner"
 
     static func setString(_ value: String, forKey key: String) throws {
@@ -59,7 +59,7 @@ enum KeychainHelper {
     }
 }
 
-struct KeychainError: LocalizedError {
+nonisolated struct KeychainError: LocalizedError {
     let status: OSStatus
 
     var errorDescription: String? {
