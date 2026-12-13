@@ -1,42 +1,22 @@
 import SwiftUI
 
 /// Inline clarifying questions for Plan Trip. Chips are plain liquid glass:
-/// no glow and no card stroke. A free-text field appears when the proxy allows one.
+/// no glow and no card stroke. Custom answers are typed in the main send bar.
 struct AIClarificationQuestionsView: View {
     let questions: [AIClarificationQuestion]
     @Binding var selections: [String: String]
-    @Binding var customText: [String: String]
-    var onCommit: ([String: String]) -> Void
+    var onChooseCustom: (AIClarificationQuestion) -> Void = { _ in }
+    var onSelectChip: () -> Void = {}
 
     @Environment(\.colorScheme) private var colorScheme
-    @FocusState private var customFocus: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
             ForEach(questions) { question in
                 questionBlock(question)
             }
-            if showsContinue {
-                continueButton
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var showsContinue: Bool {
-        questions.count > 1 || questions.contains(where: \.acceptsFreeText)
-    }
-
-    private var resolvedAnswers: [String: String]? {
-        var answers: [String: String] = [:]
-        for question in questions {
-            guard let value = question.resolvedValue(
-                selection: selections[question.id],
-                custom: customText[question.id]
-            ) else { return nil }
-            answers[question.id] = value
-        }
-        return answers
     }
 
     @ViewBuilder
@@ -57,10 +37,6 @@ struct AIClarificationQuestionsView: View {
                     }
                 }
             }
-
-            if question.acceptsFreeText {
-                customField(question)
-            }
         }
     }
 
@@ -70,12 +46,11 @@ struct AIClarificationQuestionsView: View {
             Haptics.bump()
             if option.isCustomChoice {
                 selections[question.id] = nil
-                customFocus = question.id
+                onChooseCustom(question)
                 return
             }
-            customText[question.id] = ""
             selections[question.id] = option.value.isEmpty ? option.label : option.value
-            commitIfReady(feedback: false)
+            onSelectChip()
         } label: {
             Text(option.label)
                 .font(.app(15, weight: .medium))
@@ -94,70 +69,15 @@ struct AIClarificationQuestionsView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func customField(_ question: AIClarificationQuestion) -> some View {
-        TextField("Type your own", text: customBinding(question.id))
-            .font(.appBody)
-            .foregroundStyle(AppColor.textStrong)
-            .focused($customFocus, equals: question.id)
-            .submitLabel(.continue)
-            .onSubmit { commitIfReady(feedback: true) }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.sm)
-            .modifier(PlainGlassBackground(
-                shape: RoundedRectangle(cornerRadius: 22, style: .continuous),
-                enabled: true
-            ))
-            .accessibilityLabel(question.prompt.isEmpty ? "Your own answer" : question.prompt)
-    }
-
-    private var continueButton: some View {
-        let ready = resolvedAnswers != nil
-        return Button {
-            commitIfReady(feedback: true)
-        } label: {
-            Text("Continue")
-                .font(.app(15, weight: .semibold))
-                .foregroundStyle(AppColor.textStrong)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.sm)
-                .modifier(PlainGlassBackground(shape: Capsule(style: .continuous), enabled: true))
-        }
-        .buttonStyle(.plain)
-        .disabled(!ready)
-        .opacity(ready ? 1 : 0.45)
-        .accessibilityHint(ready ? "Sends your answers" : "Choose an answer first")
-    }
-
     private var selectedForeground: Color {
         colorScheme == .dark ? Color(hex: 0x171717) : Color.white
     }
 
     private func isSelected(_ option: AIClarificationOption, question: AIClarificationQuestion) -> Bool {
-        let custom = customText[question.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard custom.isEmpty else { return false }
         let picked = selections[question.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !picked.isEmpty else { return false }
         let value = option.value.isEmpty ? option.label : option.value
         return picked == value
-    }
-
-    private func customBinding(_ id: String) -> Binding<String> {
-        Binding(
-            get: { customText[id] ?? "" },
-            set: { newValue in
-                customText[id] = newValue
-                let typed = !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                if typed, selections[id] != nil {
-                    selections[id] = nil
-                }
-            }
-        )
-    }
-
-    private func commitIfReady(feedback: Bool) {
-        guard let answers = resolvedAnswers else { return }
-        if feedback { Haptics.bump() }
-        onCommit(answers)
     }
 }
 

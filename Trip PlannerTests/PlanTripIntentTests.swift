@@ -85,14 +85,29 @@ struct PlanTripIntentTests {
         #expect(response.clarificationQuestions.map(\.id) == ["when"])
     }
 
-    @Test func discoveryIntentShowsIdeasEvenWithATripShell() throws {
+    @Test func discoveryIntentStillBuildsATripDraftNotPlaces() throws {
         let response = try decode(#"""
         {"intent":"destination_discovery","clarificationNeeded":false,"clarificationPrompt":"","items":[],"alternatives":[],
          "routing":{"requestedMode":"create_trip","resolvedMode":"create_trip","geoScope":"origin_radius","deliverable":"destinations","isRecommendation":true},
          "trip":{"name":"Nearby","destination":"Nearby","isDatesSet":false,"unscheduledDaysCount":3,"summary":"","confidence":0.4}}
         """#)
         #expect(response.presentsDiscoveryIdeas)
-        #expect(response.trip != nil)
+        let draft = try #require(PlanTripFlow.tripDraft(from: response, prompt: "where should we go"))
+        #expect(draft.destination == "Nearby")
+        #expect(draft.name == "Nearby")
+    }
+
+    @Test func discoveryPicksWithoutATripShellStillBecomeATrip() {
+        let items = [
+            PlanDayItem(kind: .place, title: "Lisbon", location: "Lisbon, Portugal", category: "city"),
+            PlanDayItem(kind: .place, title: "Porto", location: "Porto, Portugal", category: "city"),
+        ]
+        let stops = PlanTripFlow.venuesAsTripStops(items)
+        #expect(stops.allSatisfy { $0.kind == .activity })
+        let draft = PlanTripFlow.synthesizedTrip(from: items, prompt: "where should we go for 5 days")
+        #expect(draft?.destination == "Lisbon, Portugal")
+        #expect(draft?.isDatesSet == false)
+        #expect(draft?.unscheduledDaysCount == 5)
     }
 
     @Test func explicitItineraryIsNotIdeas() throws {
@@ -134,6 +149,74 @@ struct PlanTripIntentTests {
             itemCount: 4
         )
         #expect(summary == "A week in Rome.")
+
+        let coached = AIReplyCopy.tripOverviewOnly(
+            "I’ve drafted a trip to Rome. Tap Save to Places on any you’d like to keep, or Save All to add them to your library."
+        )
+        #expect(coached.contains("drafted a trip to Rome"))
+        #expect(!coached.lowercased().contains("save all"))
+        #expect(!coached.lowercased().contains("save to places"))
+    }
+
+    @Test func sendBarCustomTextAnswersClarifyingQuestions() {
+        let question = AIClarificationQuestion(
+            id: "holiday",
+            prompt: "Which holidays?",
+            options: [
+                AIClarificationOption(label: "Thanksgiving", value: "thanksgiving"),
+                AIClarificationOption(label: "Something else", value: "other"),
+            ],
+            allowsCustom: true
+        )
+        let fromChip = PlanTripFlow.clarificationAnswers(
+            questions: [question],
+            selections: ["holiday": "thanksgiving"],
+            sourcePrompt: "Plan the holidays",
+            composerText: "Plan the holidays"
+        )
+        #expect(fromChip?["holiday"] == "thanksgiving")
+
+        let fromBar = PlanTripFlow.clarificationAnswers(
+            questions: [question],
+            selections: ["holiday": "thanksgiving"],
+            sourcePrompt: "Plan the holidays",
+            composerText: "Hanukkah"
+        )
+        #expect(fromBar?["holiday"] == "Hanukkah")
+    }
+
+    @Test func undatedDurationTripAnchorsAStartDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        var draft = AITripDraft(name: "Lisbon", destination: "Lisbon", isDatesSet: false, unscheduledDaysCount: 5)
+        let start = calendar.date(from: DateComponents(year: 2027, month: 6, day: 1))!
+        draft.applyStartAnchor(start, dayCount: 5, calendar: calendar)
+        #expect(draft.isDatesSet)
+        #expect(draft.startDate == "2027-06-01")
+        #expect(draft.endDate == "2027-06-05")
+        #expect(draft.unscheduledDaysCount == 0)
+
+        draft.clearCalendarDates(keepingDayCount: 5)
+        #expect(!draft.isDatesSet)
+        #expect(draft.startDate == nil)
+        #expect(draft.endDate == nil)
+        #expect(draft.unscheduledDaysCount == 5)
+    }
+
+    @Test func packingChecklistPreviewUsesTheActualItems() {
+        let packing = PlanDayItem(
+            kind: .checklist,
+            title: "Lisbon packing",
+            notes: "A description of the list",
+            checklistItemsText: "Passport\nComfortable shoes\nAdapter"
+        )
+        #expect(packing.checklistPreviewLines == ["Passport", "Comfortable shoes", "Adapter"])
+        let fromNotes = PlanDayItem(
+            kind: .checklist,
+            title: "Museum bag",
+            notes: "Ticket\nWater"
+        )
+        #expect(fromNotes.checklistPreviewLines == ["Ticket", "Water"])
     }
 
     @Test func planTripRequestOmitsEmptyHintsAndSendsAnswers() throws {

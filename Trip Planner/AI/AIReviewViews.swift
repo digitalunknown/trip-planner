@@ -12,9 +12,9 @@ enum AIResultSection: String, CaseIterable, Identifiable {
     case checklists
     case reminders
     case other
-    
+
     var id: String { rawValue }
-    
+
     var title: String {
         switch self {
         case .accommodations: return "Accommodations"
@@ -26,7 +26,7 @@ enum AIResultSection: String, CaseIterable, Identifiable {
         case .other: return "Other"
         }
     }
-    
+
     static func section(for item: PlanDayItem) -> AIResultSection {
         switch item.kind {
         case .flight: return .flights
@@ -41,7 +41,7 @@ enum AIResultSection: String, CaseIterable, Identifiable {
             }
         }
     }
-    
+
     static func grouped(_ items: [PlanDayItem]) -> [(section: AIResultSection, items: [PlanDayItem])] {
         allCases.map { section in
             (section, items.filter { Self.section(for: $0) == section })
@@ -59,7 +59,7 @@ extension PlanDayItem {
             return false
         }
     }
-    
+
     /// Venue item that MapKit failed to resolve (no coords after refine).
     var isLocationUnresolved: Bool {
         switch kind {
@@ -70,7 +70,7 @@ extension PlanDayItem {
             return false
         }
     }
-    
+
     var aiResultSubtitle: String {
         let time = PlanDayTiming.timeText(start: startTime, end: endTime)
         let notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,7 +93,7 @@ extension PlanDayItem {
         }
         return location.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    
+
     var canOpenInMaps: Bool {
         switch kind {
         case .activity, .place:
@@ -129,7 +129,7 @@ enum AIReplyCopy {
             return "Here are \(n) suggestions\(inPlace)."
         }
     }
-    
+
     static func places(itemCount: Int, destinationHint: String?, items: [PlanDayItem] = []) -> String {
         let place = destinationHint?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let n = max(itemCount, 0)
@@ -142,7 +142,7 @@ enum AIReplyCopy {
             if n == 1 { return "1 highlight" }
             return "\(n) highlights"
         }()
-        
+
         if place.isEmpty {
             let emptyMix = mix.isEmpty ? " that felt worth saving" : mix
             return "I put together \(countPhrase)\(emptyMix). \(saveHint)"
@@ -152,7 +152,7 @@ enum AIReplyCopy {
         }
         return "I put together \(countPhrase) around \(place)\(mix). They’re a mix of local favorites and easy-to-revisit spots. \(saveHint)"
     }
-    
+
     private static func placesCategoryBlurb(for items: [PlanDayItem]) -> String {
         let types = items.map { PlaceType.fromAICategory($0.category) }
             .map { $0 == .unspecified ? PlaceType.other : $0 }
@@ -160,7 +160,7 @@ enum AIReplyCopy {
             type != .unspecified && types.contains(type)
         }
         guard !unique.isEmpty else { return "" }
-        
+
         let labels = unique.prefix(3).map { type -> String in
             switch type {
             case .restaurant: return "restaurants"
@@ -174,14 +174,14 @@ enum AIReplyCopy {
             default: return type.title.lowercased()
             }
         }
-        
+
         switch labels.count {
         case 1: return " — mostly \(labels[0])"
         case 2: return " — a mix of \(labels[0]) and \(labels[1])"
         default: return " — spanning \(labels[0]), \(labels[1]), and \(labels[2])"
         }
     }
-    
+
     static func createTrip(trip: AITripDraft, itemCount: Int, assumedDatesNote: String? = nil) -> String {
         let summary = trip.summary.trimmingCharacters(in: .whitespacesAndNewlines)
         let base: String
@@ -202,6 +202,27 @@ enum AIReplyCopy {
             return base
         }
         return "\(base) \(note)"
+    }
+
+    /// Drops Places-library coaching ("tap to save" / "Save All") so Plan Trip
+    /// copy stays a trip overview.
+    static func tripOverviewOnly(_ text: String) -> String {
+        let parts = text
+            .split(separator: ".", omittingEmptySubsequences: false)
+            .map(String.init)
+        let kept = parts.filter { part in
+            let lower = part.lowercased()
+            return !lower.contains("save to places")
+                && !lower.contains("save all")
+                && !lower.contains("tap to save")
+                && !lower.contains("tap save")
+        }
+        let joined = kept.joined(separator: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if joined.hasSuffix("..") {
+            return String(joined.dropLast())
+        }
+        return joined
     }
 
     /// Shown only when the proxy still reports that it assumed a holiday window.
@@ -244,7 +265,7 @@ enum AIReplyCopy {
 
 struct AIResultReplyText: View {
     let text: String
-    
+
     var body: some View {
         Text(text)
             .font(.app(15, weight: .medium))
@@ -267,12 +288,12 @@ struct AIResultActionCapsule: View {
     let title: String
     let systemImage: String
     let action: () -> Void
-    
+
     @Environment(\.colorScheme) private var colorScheme
-    
+
     private var fill: Color { colorScheme == .dark ? Color(hex: 0x49494C) : Color(hex: 0xD1D1D6) }
     private var foreground: Color { AppColor.textStrong }
-    
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
@@ -293,12 +314,12 @@ struct AIResultActionCapsule: View {
 struct AIResultMapIconButton: View {
     let isLoading: Bool
     let action: () -> Void
-    
+
     @Environment(\.colorScheme) private var colorScheme
-    
+
     private var fill: Color { colorScheme == .dark ? Color(hex: 0x49494C) : Color(hex: 0xD1D1D6) }
     private var foreground: Color { AppColor.textStrong }
-    
+
     var body: some View {
         Button(action: action) {
             ZStack {
@@ -322,7 +343,7 @@ struct AIResultToolbarPill: View {
     let title: String
     let isEnabled: Bool
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             Text(title)
@@ -353,7 +374,7 @@ struct AIResultItemCard<Accessory: View>: View {
     var showsUnverifiedLocation: Bool = false
     var onMapTap: (() -> Void)? = nil
     @ViewBuilder var accessory: () -> Accessory
-    
+
     init(
         title: String,
         subtitle: String,
@@ -377,7 +398,7 @@ struct AIResultItemCard<Accessory: View>: View {
         self.onMapTap = onMapTap
         self.accessory = accessory
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
@@ -386,7 +407,7 @@ struct AIResultItemCard<Accessory: View>: View {
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .multilineTextAlignment(.leading)
-                
+
                 if !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.app(15, weight: .medium))
@@ -395,7 +416,7 @@ struct AIResultItemCard<Accessory: View>: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                
+
                 if showsUnverifiedLocation {
                     Text("Unverified location")
                         .font(.app(13, weight: .medium))
@@ -403,9 +424,9 @@ struct AIResultItemCard<Accessory: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            
+
             accessory()
-            
+
             if let photoData, let image = UIImage(data: photoData) {
                 Image(uiImage: image)
                     .resizable()
@@ -425,7 +446,7 @@ struct AIResultItemCard<Accessory: View>: View {
                 .frame(height: 184)
                 .accessibilityLabel("Loading photo")
             }
-            
+
             HStack(alignment: .center, spacing: 10) {
                 primaryActionButton
                 Spacer(minLength: 0)
@@ -435,7 +456,7 @@ struct AIResultItemCard<Accessory: View>: View {
             }
         }
     }
-    
+
     @ViewBuilder
     private var primaryActionButton: some View {
         switch primaryAction {
@@ -490,27 +511,35 @@ struct AITripSummaryCard: View {
     let name: String
     let destination: String
     let datesText: String
-    
+    var isDatesSet: Bool = false
+    var openedUndated: Bool = false
+    var startDate: Date = Date()
+    var endDate: Date = Date()
+    var onStartDateChange: ((Date) -> Void)? = nil
+    var onEndDateChange: ((Date) -> Void)? = nil
+    var onClearDates: (() -> Void)? = nil
+    var onAnchorStart: (() -> Void)? = nil
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            summaryRow(label: "Name", value: name)
+            lockedRow(label: "Name", value: name)
             divider
-            summaryRow(label: "Destination", value: destination)
+            lockedRow(label: "Destination", value: destination)
             divider
-            summaryRow(label: "Dates", value: datesText)
+            datesBlock
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppDetailSurface.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
-    
+
     private var divider: some View {
         Rectangle()
             .fill(AppColor.divider)
             .frame(height: 1)
     }
-    
-    private func summaryRow(label: String, value: String) -> some View {
+
+    private func lockedRow(label: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 15) {
             Text(label)
                 .font(.app(15, weight: .medium))
@@ -520,6 +549,75 @@ struct AITripSummaryCard: View {
                 .foregroundStyle(AppColor.textWeak)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label), \(value.isEmpty ? "blank" : value)")
+        .accessibilityAddTraits(.isStaticText)
+    }
+
+    @ViewBuilder
+    private var datesBlock: some View {
+        if isDatesSet {
+            datePickerRow(label: "Start date", date: startDate, range: Date.distantPast...Date.distantFuture) { onStartDateChange?($0) }
+            divider
+            datePickerRow(label: "End date", date: endDate, range: startDate...Date.distantFuture) { onEndDateChange?($0) }
+            if openedUndated, onClearDates != nil {
+                Button("Keep undated") {
+                    onClearDates?()
+                }
+                .font(.app(15, weight: .medium))
+                .foregroundStyle(AppColor.accent)
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityHint("Creates the trip with a duration and no calendar dates")
+            }
+        } else {
+            HStack(alignment: .top, spacing: 15) {
+                Text("Dates")
+                    .font(.app(15, weight: .medium))
+                    .foregroundStyle(AppColor.textStrong)
+                VStack(alignment: .trailing, spacing: 8) {
+                    Text(datesText.isEmpty ? "—" : datesText)
+                        .font(.app(15, weight: .medium))
+                        .foregroundStyle(AppColor.textWeak)
+                        .multilineTextAlignment(.trailing)
+                    if let onAnchorStart {
+                        Button("Set start date") {
+                            onAnchorStart()
+                        }
+                        .font(.app(15, weight: .semibold))
+                        .foregroundStyle(AppColor.accent)
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Picks a start date and fills the rest of the days")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private func datePickerRow(
+        label: String,
+        date: Date,
+        range: ClosedRange<Date>,
+        onChange: @escaping (Date) -> Void
+    ) -> some View {
+        HStack(spacing: 15) {
+            Text(label)
+                .font(.app(15, weight: .medium))
+                .foregroundStyle(AppColor.textStrong)
+            Spacer(minLength: AppSpacing.xs)
+            DatePicker(
+                "",
+                selection: Binding(
+                    get: { date },
+                    set: onChange
+                ),
+                in: range,
+                displayedComponents: .date
+            )
+            .appCompactDateValue()
+            .accessibilityLabel(label)
         }
     }
 }
@@ -540,11 +638,11 @@ extension View {
     func aiResultsListChrome() -> some View {
         modifier(AIResultsListChrome())
     }
-    
+
     func aiResultItemRowBackground(isIncluded: Bool = true) -> some View {
         modifier(AIResultItemRowBackground(isIncluded: isIncluded))
     }
-    
+
     func aiResultReplyRowBackground() -> some View {
         modifier(AIResultReplyRowBackground())
     }
@@ -553,14 +651,14 @@ extension View {
 private struct AIResultItemRowBackground: ViewModifier {
     var isIncluded: Bool = true
     @Environment(\.colorScheme) private var colorScheme
-    
+
     private var cardFill: Color {
         if colorScheme == .dark {
             return isIncluded ? AppDetailSurface.card : AppDetailSurface.page
         }
         return isIncluded ? Color(hex: 0xE8E8ED) : Color(hex: 0xF2F2F4).opacity(0.72)
     }
-    
+
     func body(content: Content) -> some View {
         content
             .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20))
@@ -599,7 +697,7 @@ enum AIResultMaps {
             selectedMapItem: selectedMapItem
         )
     }
-    
+
     /// Resolves a place and presents the in-app Apple Maps preview sheet (never leaves the app).
     @MainActor
     static func openListing(
@@ -613,7 +711,7 @@ enum AIResultMaps {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard !queryBits.isEmpty || (latitude != nil && longitude != nil) else { return }
-        
+
         if let mapItem = await ApplePlaceLookup.mapItem(
             name: title,
             location: location,
@@ -624,7 +722,7 @@ enum AIResultMaps {
             selectedMapItem.wrappedValue = mapItem
             return
         }
-        
+
         if let fallback = fallbackMapItem(
             title: title,
             location: location,
@@ -634,7 +732,7 @@ enum AIResultMaps {
             selectedMapItem.wrappedValue = fallback
         }
     }
-    
+
     private static func fallbackMapItem(
         title: String,
         location: String,
@@ -649,13 +747,13 @@ enum AIResultMaps {
         mapItem.name = name.isEmpty ? (place.isEmpty ? "Place" : place) : name
         return mapItem
     }
-    
+
     @MainActor
     static func loadCoverIfNeeded(into items: Binding<[PlanDayItem]>, id: UUID) async {
         guard let idx = items.wrappedValue.firstIndex(where: { $0.id == id }) else { return }
         guard items.wrappedValue[idx].photoData == nil else { return }
         guard items.wrappedValue[idx].canSaveToPlaces else { return }
-        
+
         let current = items.wrappedValue[idx]
         let mapItem = await ApplePlaceLookup.mapItem(
             name: current.title,
@@ -664,7 +762,7 @@ enum AIResultMaps {
             longitude: current.longitude,
             destinationHint: current.location
         )
-        
+
         // Keep list pins / later covers aligned with the Maps preview place.
         if let mapItem,
            let latestIdx = items.wrappedValue.firstIndex(where: { $0.id == id }) {
@@ -676,7 +774,7 @@ enum AIResultMaps {
                 items.wrappedValue[latestIdx].location = refined
             }
         }
-        
+
         let data: Data?
         if let mapItem {
             data = await PlaceAppleImagery.coverJPEG(for: mapItem)
@@ -688,13 +786,13 @@ enum AIResultMaps {
                 longitude: current.longitude
             )
         }
-        
+
         guard let data,
               let latestIdx = items.wrappedValue.firstIndex(where: { $0.id == id }),
               items.wrappedValue[latestIdx].photoData == nil else { return }
         items.wrappedValue[latestIdx].photoData = PlaceImageResolver.compressedCoverData(data)
     }
-    
+
     private static func refinedLocation(from mapItem: MKMapItem, fallbackTitle: String) -> String? {
         let address = mapItemAddressString(mapItem)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let name = (mapItem.name ?? fallbackTitle).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -710,7 +808,7 @@ enum AIResultMaps {
 
 struct AIAppleMapsDetailSheetModifier: ViewModifier {
     @Binding var item: MKMapItem?
-    
+
     func body(content: Content) -> some View {
         content.applePlaceCardSheet(item: $item)
     }
@@ -723,36 +821,36 @@ struct AIPlacesReviewView: View {
     var replyText: String = ""
     var onSavePlaces: ([PlanDayItem]) -> Void
     var onDone: () -> Void
-    
+
     @Environment(ExpertTipsStore.self) private var expertTips
     @State private var selectedAppleMapItem: MKMapItem?
     @State private var loadingMapsID: UUID?
-    
+
     private var unsavedCount: Int {
         items.filter { !$0.include }.count
     }
-    
+
     private var resolvedReply: String {
         let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         return AIReplyCopy.places(itemCount: items.count, destinationHint: nil, items: items)
     }
-    
+
     private var confirmTitle: String {
         unsavedCount == 0 ? "Done" : "Save All"
     }
-    
+
     /// Place-type sections in Places-page order; unspecified maps to Other.
     private var placeTypeSections: [PlaceType] {
         let present = Set(items.map(resolvedPlaceType(for:)))
         return PlaceType.allCases.filter { present.contains($0) }
     }
-    
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 AIResultReplyText(text: resolvedReply)
-                
+
                 ForEach(placeTypeSections) { type in
                     VStack(alignment: .leading, spacing: 12) {
                         AppSectionHeader(sectionTitle(for: type))
@@ -779,7 +877,7 @@ struct AIPlacesReviewView: View {
         }
         .modifier(AIAppleMapsDetailSheetModifier(item: $selectedAppleMapItem))
     }
-    
+
     private func saveAllAndFinish() {
         let unsaved = items.filter { !$0.include }
         if !unsaved.isEmpty {
@@ -790,7 +888,7 @@ struct AIPlacesReviewView: View {
         }
         onDone()
     }
-    
+
     @ViewBuilder
     private func placeCard(at index: Int) -> some View {
         let itemID = items[index].id
@@ -840,16 +938,16 @@ struct AIPlacesReviewView: View {
             await AIResultMaps.loadCoverIfNeeded(into: $items, id: itemID)
         }
     }
-    
+
     private func resolvedPlaceType(for item: PlanDayItem) -> PlaceType {
         let type = PlaceType.fromAICategory(item.category)
         return type == .unspecified ? .other : type
     }
-    
+
     private func sectionTitle(for type: PlaceType) -> String {
         type == .unspecified ? PlaceType.other.title : type.title
     }
-    
+
     private func itemIndices(for type: PlaceType) -> [Int] {
         items.indices.filter { resolvedPlaceType(for: items[$0]) == type }
     }
@@ -861,13 +959,16 @@ struct AICreateTripReviewView: View {
     @State private var trip: AITripDraft
     @State private var items: [PlanDayItem]
     var replyText: String = ""
-    
+
     var onConfirm: (AITripDraft, [PlanDayItem], [PlanDayItem]) -> Void
-    
+
     @Environment(\.dismiss) private var dismiss
     @State private var selectedAppleMapItem: MKMapItem?
     @State private var loadingMapsID: UUID?
-    
+    @State private var startPickerDate: Date
+    @State private var endPickerDate: Date
+    private let openedUndated: Bool
+
     init(
         trip: AITripDraft,
         alternatives: [AITripDraft] = [],
@@ -884,28 +985,36 @@ struct AICreateTripReviewView: View {
         })
         self.replyText = replyText
         self.onConfirm = onConfirm
+        self.openedUndated = !trip.isDatesSet
+        let days = AIDayMapping.resolvedDayCount(for: trip, promptText: "")
+        let start = trip.parseStartDate() ?? Calendar.current.startOfDay(for: Date())
+        let end = trip.parseEndDate()
+            ?? Calendar.current.date(byAdding: .day, value: max(days - 1, 0), to: start)
+            ?? start
+        self._startPickerDate = State(initialValue: start)
+        self._endPickerDate = State(initialValue: max(start, end))
     }
-    
+
     private var canCreateTrip: Bool {
         !trip.destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !trip.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-    
+
     private var includedCount: Int {
         items.filter(\.include).count
     }
-    
+
     private var createButtonTitle: String {
-        if items.isEmpty || includedCount == items.count { return "Create" }
-        return "Create (\(includedCount))"
+        if items.isEmpty || includedCount == items.count { return "Create trip" }
+        return "Create trip (\(includedCount))"
     }
-    
+
     private var resolvedReply: String {
         let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return trimmed }
-        return AIReplyCopy.createTrip(trip: trip, itemCount: items.count)
+        let raw = trimmed.isEmpty ? AIReplyCopy.createTrip(trip: trip, itemCount: items.count) : trimmed
+        return AIReplyCopy.tripOverviewOnly(raw)
     }
-    
+
     private var datesSummary: String {
         if trip.isDatesSet {
             return dateRangeText
@@ -913,27 +1022,60 @@ struct AICreateTripReviewView: View {
         let days = max(1, trip.unscheduledDaysCount)
         return "\(days) day\(days == 1 ? "" : "s"), unscheduled"
     }
-    
+
     private var dayCount: Int {
         AIDayMapping.resolvedDayCount(for: trip, promptText: "")
     }
-    
+
     /// Day-by-day sections (stay, Day 1…N, before you go), like the trip board.
     private var daySections: [AITripReviewGroup] {
         AITripDayGrouping.sections(for: items, dayCount: dayCount)
     }
-    
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 AIResultReplyText(text: resolvedReply)
-                
+
                 AITripSummaryCard(
                     name: trip.name,
                     destination: trip.destination,
-                    datesText: datesSummary
+                    datesText: datesSummary,
+                    isDatesSet: trip.isDatesSet,
+                    openedUndated: openedUndated,
+                    startDate: startPickerDate,
+                    endDate: endPickerDate,
+                    onStartDateChange: { date in
+                        startPickerDate = date
+                        var updated = trip
+                        if trip.isDatesSet {
+                            updated.applyStartDateKeepingEnd(date)
+                        } else {
+                            let days = AIDayMapping.resolvedDayCount(for: trip, promptText: "")
+                            updated.applyStartAnchor(date, dayCount: max(days, 1))
+                        }
+                        endPickerDate = updated.parseEndDate() ?? date
+                        trip = updated
+                    },
+                    onEndDateChange: { date in
+                        endPickerDate = date
+                        var updated = trip
+                        updated.applyEndDate(date)
+                        startPickerDate = updated.parseStartDate() ?? startPickerDate
+                        trip = updated
+                    },
+                    onClearDates: { clearAnchoredDates() },
+                    onAnchorStart: {
+                        var updated = trip
+                        let days = AIDayMapping.resolvedDayCount(for: trip, promptText: "")
+                        updated.applyStartAnchor(startPickerDate, dayCount: max(days, 1))
+                        if let end = updated.parseEndDate() {
+                            endPickerDate = end
+                        }
+                        trip = updated
+                    }
                 )
-                
+
                 ForEach(daySections) { group in
                     VStack(alignment: .leading, spacing: 12) {
                         AppSectionHeader(AITripDayGrouping.title(for: group.section, trip: trip))
@@ -949,7 +1091,7 @@ struct AICreateTripReviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(AppDetailSurface.page)
-        .navigationTitle("New Trip")
+        .navigationTitle("Plan Trip")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .enableSwipeBack()
@@ -967,20 +1109,23 @@ struct AICreateTripReviewView: View {
         }
         .modifier(AIAppleMapsDetailSheetModifier(item: $selectedAppleMapItem))
     }
-    
+
     @ViewBuilder
     private func tripItemCard(for item: Binding<PlanDayItem>) -> some View {
         let itemID = item.wrappedValue.id
+        let checklistLines = item.wrappedValue.kind == .checklist
+            ? item.wrappedValue.checklistPreviewLines
+            : []
         AIRecommendationCard(
             title: item.wrappedValue.title,
-            subtitle: itemSubtitle(for: item.wrappedValue),
+            subtitle: checklistLines.isEmpty ? itemSubtitle(for: item.wrappedValue) : "",
             photoData: item.wrappedValue.canSaveToPlaces ? item.wrappedValue.photoData : nil,
             showsPhotoPlaceholder: item.wrappedValue.canSaveToPlaces,
             showsUnverifiedLocation: item.wrappedValue.isLocationUnresolved,
             isHighlighted: item.wrappedValue.include,
             actionLucide: item.wrappedValue.include ? "circle-check-big" : "circle",
             actionTitle: "Include in Trip",
-            showsDetails: item.wrappedValue.canOpenInMaps,
+            showsDetails: item.wrappedValue.canOpenInMaps && item.wrappedValue.kind != .checklist,
             isDetailsLoading: loadingMapsID == itemID,
             onAction: {
                 item.wrappedValue.include.toggle()
@@ -996,13 +1141,30 @@ struct AICreateTripReviewView: View {
                     )
                 }
             }
-        )
+        ) {
+            if !checklistLines.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(checklistLines.enumerated()), id: \.offset) { _, line in
+                        HStack(alignment: .top, spacing: 8) {
+                            AppIcon(lucide: "circle", size: 16, color: AppColor.textWeak)
+                            Text(line)
+                                .font(.app(15, weight: .medium))
+                                .foregroundStyle(AppColor.textStrong)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(checklistLines.joined(separator: ", "))
+            }
+        }
         .task(id: itemID) {
             await AIResultMaps.loadCoverIfNeeded(into: $items, id: itemID)
         }
     }
-    
+
     private func itemSubtitle(for item: PlanDayItem) -> String {
+        if item.kind == .checklist { return "" }
         let base = item.aiResultSubtitle
             .replacingOccurrences(of: #"\s*·\s*Unverified location"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1011,7 +1173,14 @@ struct AICreateTripReviewView: View {
         if base.isEmpty { return day }
         return base
     }
-    
+
+    private func clearAnchoredDates() {
+        let days = AIDayMapping.resolvedDayCount(for: trip, promptText: "")
+        var updated = trip
+        updated.clearCalendarDates(keepingDayCount: days)
+        trip = updated
+    }
+
     private func finish() {
         let tripItems = items.filter(\.include).map { item in
             var copy = item
@@ -1020,7 +1189,7 @@ struct AICreateTripReviewView: View {
         }
         onConfirm(trip, tripItems, [])
     }
-    
+
     private var dateRangeText: String {
         let start = trip.startDate ?? "—"
         let end = trip.endDate ?? "—"
@@ -1042,7 +1211,7 @@ private struct AIRecommendationCard<Accessory: View>: View {
     var onAction: () -> Void
     var onViewDetails: (() -> Void)? = nil
     @ViewBuilder var accessory: () -> Accessory
-    
+
     init(
         title: String,
         subtitle: String,
@@ -1072,7 +1241,7 @@ private struct AIRecommendationCard<Accessory: View>: View {
         self.onViewDetails = onViewDetails
         self.accessory = accessory
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
@@ -1080,25 +1249,25 @@ private struct AIRecommendationCard<Accessory: View>: View {
                     .font(.app(17, weight: .semibold))
                     .foregroundStyle(AppColor.textStrong)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                
+
                 if !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.app(15, weight: .medium))
                         .foregroundStyle(AppColor.textStrong)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                
+
                 if showsUnverifiedLocation {
                     Text("Unverified location")
                         .font(.app(13, weight: .medium))
                         .foregroundStyle(AppColor.accent)
                 }
             }
-            
+
             cover
-            
+
             accessory()
-            
+
             Button(action: onAction) {
                 HStack(spacing: 5) {
                     AppIcon(
@@ -1116,12 +1285,12 @@ private struct AIRecommendationCard<Accessory: View>: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isButton)
             .accessibilityValue(isHighlighted ? "On" : "Off")
-            
+
             if showsDetails {
                 Rectangle()
                     .fill(AppColor.textStrong.opacity(0.16))
                     .frame(height: 1)
-                
+
                 Button {
                     onViewDetails?()
                 } label: {
@@ -1155,7 +1324,7 @@ private struct AIRecommendationCard<Accessory: View>: View {
         )
         .animation(.easeOut(duration: 0.18), value: isHighlighted)
     }
-    
+
     @ViewBuilder
     private var cover: some View {
         if let photoData, let image = UIImage(data: photoData) {

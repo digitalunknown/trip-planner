@@ -8,7 +8,7 @@ struct MyTripsView: View {
         case unscheduled = "Unscheduled"
         var id: String { rawValue }
     }
-    
+
     @Environment(TripStore.self) private var tripStore
     @Environment(PlaceStore.self) private var placeStore
     @Environment(WidgetDeepLinkRouter.self) private var widgetDeepLink
@@ -25,9 +25,9 @@ struct MyTripsView: View {
     @State private var tripForUnsplashCoverPicker: Trip?
     @State private var selectedSegment: TripSegment = .upcoming
     @State private var tripPendingDelete: Trip?
-    
+
     private let pendingCreateTripFlagKey = "pendingCreateTripFromQuickAction"
-    
+
     private func openWidgetDeepLinkIfNeeded() {
         guard let destination = widgetDeepLink.destination else { return }
         if !tripStore.trips.contains(where: { $0.id == destination.tripID }) {
@@ -41,7 +41,7 @@ struct MyTripsView: View {
         path.append(destination.tripID)
         navigationPath = path
     }
-    
+
     private func requestCreateTrip() {
         if auth.isSignedIn {
             showingNewTrip = true
@@ -49,11 +49,11 @@ struct MyTripsView: View {
             isPresentingSignInGate = true
         }
     }
-    
+
     private func availableSegments(for trips: [Trip]) -> [TripSegment] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        
+
         let unscheduledCount = trips.filter { !$0.isDatesSet }.count
         let upcomingCount = trips.filter { trip in
             guard trip.isDatesSet else { return false }
@@ -63,14 +63,14 @@ struct MyTripsView: View {
             guard trip.isDatesSet else { return false }
             return calendar.startOfDay(for: trip.endDate) < today
         }.count
-        
+
         var segs: [TripSegment] = []
         if upcomingCount > 0 { segs.append(.upcoming) }
         if pastCount > 0 { segs.append(.past) }
         if unscheduledCount > 0 { segs.append(.unscheduled) }
         return segs
     }
-    
+
     /// Year label above trip cards — keep metrics identical across segments to avoid layout jump.
     private func tripYearHeader(_ title: String) -> some View {
         Text(title)
@@ -78,7 +78,7 @@ struct MyTripsView: View {
             .foregroundStyle(AppColor.textWeak)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
-    
+
     var body: some View {
         NavigationStack(path: $navigationPath) {
             Group {
@@ -210,7 +210,7 @@ struct MyTripsView: View {
                     TripCoverAttribution.setName(selection.photographerName, for: trip.id)
                     tripStore.save()
                     tripForUnsplashCoverPicker = nil
-                    
+
                     let tripID = trip.id
                     let query = TripMapSupport.geocodeQuery(for: updated)
                     Task {
@@ -255,7 +255,7 @@ struct MyTripsView: View {
                     tripStore.save()
                     selectedImage = nil
                     tripForImagePicker = nil
-                    
+
                     let tripID = tripToUpdate.id
                     let query = TripMapSupport.geocodeQuery(for: updated)
                     Task {
@@ -288,13 +288,13 @@ struct MyTripsView: View {
         }
         .tint(.primary)
     }
-    
+
     private func backfillTripMapLocationsIfNeeded() {
         let candidates = tripStore.trips.filter { trip in
             TripMapSupport.hasCoverImage(trip) && TripMapSupport.needsDestinationGeocode(trip)
         }
         guard !candidates.isEmpty else { return }
-        
+
         for trip in candidates {
             let tripID = trip.id
             let query = TripMapSupport.geocodeQuery(for: trip)
@@ -307,7 +307,7 @@ struct MyTripsView: View {
             }
         }
     }
-    
+
     @MainActor
     private func enrichTripLocationAndCoverIfNeeded(
         tripID: UUID,
@@ -318,7 +318,7 @@ struct MyTripsView: View {
             guard let trip = tripStore.trips.first(where: { $0.id == tripID }) else { return false }
             return TripMapSupport.needsDestinationGeocode(trip)
         }()
-        
+
         if needsLocation, let resolved = await TripMapSupport.geocodeDestination(query) {
             if let index = tripStore.trips.firstIndex(where: { $0.id == tripID }) {
                 var updated = tripStore.trips[index]
@@ -329,14 +329,14 @@ struct MyTripsView: View {
                 tripStore.save()
             }
         }
-        
+
         guard fetchCoverIfMissing else { return }
         let needsCover: Bool = {
             guard let trip = tripStore.trips.first(where: { $0.id == tripID }) else { return false }
             return !TripMapSupport.hasCoverImage(trip)
         }()
         guard needsCover else { return }
-        
+
         if let cover = await TripMapSupport.fetchUnsplashCover(query: query) {
             if let index = tripStore.trips.firstIndex(where: { $0.id == tripID }) {
                 guard tripStore.trips[index].coverImageData == nil else { return }
@@ -350,13 +350,13 @@ struct MyTripsView: View {
             }
         }
     }
-    
+
     private func isoDate(_ date: Date) -> String {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullDate]
         return f.string(from: date)
     }
-    
+
     private func parseISODate(_ raw: String?) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
         let parts = raw.split(separator: "-")
@@ -370,14 +370,14 @@ struct MyTripsView: View {
         comps.day = day
         return Calendar.current.date(from: comps)
     }
-    
+
     /// Roll AI dates forward when the model emits a past year (e.g. Dec 2025 for a Dec–Jan ask in 2026).
     private func normalizeUpcomingAIDates(start: Date, end: Date) -> (start: Date, end: Date) {
         let calendar = Calendar(identifier: .gregorian)
         var startDay = calendar.startOfDay(for: start)
         var endDay = calendar.startOfDay(for: end)
         let today = calendar.startOfDay(for: Date())
-        
+
         while endDay < startDay {
             endDay = calendar.date(byAdding: .year, value: 1, to: endDay) ?? endDay
         }
@@ -389,13 +389,13 @@ struct MyTripsView: View {
         }
         return (startDay, max(startDay, endDay))
     }
-    
+
     private func commitAITrip(_ draft: AITripDraft, seedItems: [PlanDayItem], placeItems: [PlanDayItem]) {
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let destination = draft.destination.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedName = name.isEmpty ? (destination.isEmpty ? "New Trip" : destination) : name
         let resolvedDestination = destination.isEmpty ? resolvedName : destination
-        
+
         let isDatesSet = draft.isDatesSet
         let parsedStart = parseISODate(draft.startDate) ?? Date()
         let parsedEnd = parseISODate(draft.endDate) ?? parsedStart.addingTimeInterval(86400 * 3)
@@ -405,7 +405,7 @@ struct MyTripsView: View {
         let start = normalized.start
         let end = normalized.end
         let unscheduledCount = max(1, draft.unscheduledDaysCount)
-        
+
         var days: [TripDay] = []
         if isDatesSet {
             let calendar = Calendar.current
@@ -443,9 +443,9 @@ struct MyTripsView: View {
                 ))
             }
         }
-        
+
         applySeedItems(seedItems, to: &days)
-        
+
         let newTrip = Trip(
             name: resolvedName,
             destination: resolvedDestination,
@@ -457,7 +457,7 @@ struct MyTripsView: View {
             showParkedIdeas: !seedItems.isEmpty && days.allSatisfy({ $0.events.isEmpty && $0.reminders.isEmpty }),
             parkedIdeas: []
         )
-        
+
         // If seeds didn't land on days, park activities in Ideas.
         var trip = newTrip
         if trip.days.allSatisfy({ $0.events.isEmpty && $0.reminders.isEmpty && $0.checklists.isEmpty && $0.flights.isEmpty }),
@@ -478,12 +478,12 @@ struct MyTripsView: View {
                 )
             }
         }
-        
+
         tripStore.addTrip(trip)
         pendingNewTripID = trip.id
-        
+
         AchievementCounters.recordAIDaysPlanned(days.count)
-        
+
         let tripID = trip.id
         let query = resolvedDestination
         Task {
@@ -493,7 +493,7 @@ struct MyTripsView: View {
                 fetchCoverIfMissing: true
             )
         }
-        
+
         for item in placeItems where item.canSaveToPlaces {
             let placeName = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !placeName.isEmpty else { continue }
@@ -511,7 +511,7 @@ struct MyTripsView: View {
             placeStore.add(place)
         }
     }
-    
+
     private var aiCreateTripSheet: some View {
         let summaries: [AITripSummary] = tripStore.trips.map { trip in
             AITripSummary(
@@ -525,7 +525,6 @@ struct MyTripsView: View {
         return TripStacksAISheet(
             mode: .createTrip,
             existingTrips: summaries,
-            onCommitPlaces: commitAIRecommendations,
             onCommitTrip: commitAITrip,
             onCreateManually: {
                 // Wait for the AI sheet to finish dismissing before presenting New Trip.
@@ -536,26 +535,7 @@ struct MyTripsView: View {
         )
         .tint(.primary)
     }
-    
-    /// Saves picks from a discovery ask in the Plan Trip sheet — no trip is created,
-    /// because the user asked where to go, not for an itinerary.
-    private func commitAIRecommendations(_ items: [PlanDayItem]) {
-        for item in items {
-            let name = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            let place = Place(
-                name: name,
-                location: item.location,
-                note: item.notes,
-                photoData: item.photoData,
-                latitude: item.latitude,
-                longitude: item.longitude,
-                placeType: PlaceType.fromAICategory(item.category)
-            )
-            placeStore.add(place)
-        }
-    }
-    
+
     private func applySeedItems(_ items: [PlanDayItem], to days: inout [TripDay]) {
         guard !days.isEmpty else { return }
         let now = Date()
@@ -572,7 +552,7 @@ struct MyTripsView: View {
                 }
                 return 0
             }()
-            
+
             switch item.kind {
             case .activity, .place:
                 days[idx].events.append(EventItem(
@@ -627,7 +607,7 @@ struct MyTripsView: View {
             }
         }
     }
-    
+
     private static func dayIndexFromLabel(_ label: String) -> Int? {
         let raw = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let regex = try? NSRegularExpression(pattern: #"day\s*(\d+)"#, options: .caseInsensitive),
@@ -638,27 +618,27 @@ struct MyTripsView: View {
               value >= 1 else { return nil }
         return value - 1
     }
-    
+
     private func openCreateTripSheetIfNeeded(force: Bool) {
         if force || UserDefaults.standard.bool(forKey: pendingCreateTripFlagKey) {
             UserDefaults.standard.set(false, forKey: pendingCreateTripFlagKey)
             requestCreateTrip()
         }
     }
-    
+
     private var emptyStateView: some View {
         VStack(spacing: 28) {
             Spacer()
-            
+
             SearchGlobeIllustration()
-            
+
             Text("You haven’t created any trips yet")
                 .font(.appTitle2)
                 .fontWeight(.bold)
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
-            
+
             Button {
                 requestCreateTrip()
             } label: {
@@ -671,19 +651,19 @@ struct MyTripsView: View {
                     .background(Color(hex: 0x2C2C2E), in: Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
-            
+
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
     }
-    
+
     private var tripListView: some View {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         let segments = availableSegments(for: tripStore.trips)
         let effectiveSegment = segments.contains(selectedSegment) ? selectedSegment : (segments.first ?? .upcoming)
-        
+
         let filteredTrips: [Trip] = tripStore.trips
             .filter { trip in
                 switch effectiveSegment {
@@ -709,7 +689,7 @@ struct MyTripsView: View {
                     return a.id.uuidString > b.id.uuidString
                 }
             }
-        
+
         let groupedTrips = Dictionary(grouping: filteredTrips) { trip in
             Calendar.current.component(.year, from: trip.startDate)
         }
@@ -721,7 +701,7 @@ struct MyTripsView: View {
                 return a > b
             }
         })
-        
+
         return ScrollView {
             VStack(spacing: 0) {
                 if segments.count > 1 {
@@ -731,7 +711,7 @@ struct MyTripsView: View {
                     )
                     .padding(.bottom, RootHomeMetrics.chromeToContent)
                 }
-                
+
                 LazyVStack(spacing: RootHomeMetrics.chromeToContent, pinnedViews: []) {
                     if filteredTrips.isEmpty {
                         ContentUnavailableView(
@@ -758,7 +738,7 @@ struct MyTripsView: View {
                                         return a.id.uuidString > b.id.uuidString
                                     }
                                 }
-                                
+
                                 ForEach(tripsForYear) { trip in
                                     tripCardRow(trip)
                                 }
@@ -767,7 +747,7 @@ struct MyTripsView: View {
                             }
                         }
                     }
-                    
+
                     Spacer(minLength: 12)
                     }
                 }
@@ -790,7 +770,7 @@ struct MyTripsView: View {
                 Haptics.bump()
             }
     }
-    
+
     @ViewBuilder
     private func tripCardRow(_ trip: Trip) -> some View {
         let shape = RoundedRectangle(cornerRadius: TripVisualMetrics.coverRadius, style: .continuous)
@@ -806,7 +786,7 @@ struct MyTripsView: View {
             tripCardContextMenu(trip)
         }
     }
-    
+
     @ViewBuilder
     private func tripCardContextMenu(_ trip: Trip) -> some View {
         Button {
@@ -814,16 +794,16 @@ struct MyTripsView: View {
         } label: {
             Label("View Trip", menuIcon: "arrow.right.circle")
         }
-        
+
         Divider()
-        
+
         Menu {
             Button {
                 tripForUnsplashCoverPicker = trip
             } label: {
                 Label("Choose from Unsplash", menuIcon: "sparkles")
             }
-            
+
             Button {
                 tripForImagePicker = trip
                 showImagePicker = true
@@ -837,13 +817,13 @@ struct MyTripsView: View {
                 menuIcon: hasCover ? "photo" : "photo.badge.plus"
             )
         }
-        
+
         Button {
             editingTrip = trip
         } label: {
             Label("Edit Trip", menuIcon: "square.and.pencil")
         }
-        
+
         if auth.isSignedIn {
             Button {
                 withAnimation {
@@ -852,9 +832,9 @@ struct MyTripsView: View {
             } label: {
                 Label("Duplicate Trip", menuIcon: "doc.on.doc")
             }
-            
+
             Divider()
-            
+
             Button(role: .destructive) {
                 tripPendingDelete = trip
             } label: {
@@ -868,7 +848,7 @@ private struct HomeCapsuleSegmentedControl<Segment: Identifiable & Hashable>: Vi
 where Segment: RawRepresentable, Segment.RawValue == String {
     let segments: [Segment]
     @Binding var selection: Segment
-    
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(segments) { segment in
@@ -901,34 +881,34 @@ where Segment: RawRepresentable, Segment.RawValue == String {
 struct TripImagePicker: UIViewControllerRepresentable {
     @Binding var image: UIImage?
     @Environment(\.dismiss) private var dismiss
-    
+
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.delegate = context.coordinator
         picker.sourceType = .photoLibrary
         return picker
     }
-    
+
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-    
+
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
-    
+
     class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let parent: TripImagePicker
-        
+
         init(_ parent: TripImagePicker) {
             self.parent = parent
         }
-        
+
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
             if let image = info[.originalImage] as? UIImage {
                 parent.image = image
             }
             parent.dismiss()
         }
-        
+
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.dismiss()
         }
@@ -940,7 +920,7 @@ struct EditTripView: View {
     @Environment(\.appAccentColor) private var appAccentColor
     @Binding var trip: Trip
     var onDelete: () -> Void
-    
+
     @State private var name: String = ""
     @State private var destination: String = ""
     @State private var latitude: Double?
@@ -965,7 +945,7 @@ struct EditTripView: View {
     @State private var pendingDateRemapDropsTrailing: Bool = false
     @State private var pendingDroppedCounts: (activities: Int, reminders: Int, checklists: Int, flights: Int) = (0, 0, 0, 0)
     @State private var showTotalCostsSheet: Bool = false
-    
+
     private var isValid: Bool {
         guard !(name.isEmpty || destination.isEmpty) else { return false }
         if isDatesSet {
@@ -973,20 +953,20 @@ struct EditTripView: View {
         }
         return unscheduledDaysCount >= 1
     }
-    
+
     private var costLineItems: [TotalCostsSheet.LineItem] {
         var items: [TotalCostsSheet.LineItem] = []
-        
+
         func add(id: String, title: String, subtitle: String?, amount: Double?, currencyCode: String?) {
             guard let amount else { return }
             let code = currencyCode ?? (UserDefaults.standard.string(forKey: "currencyCode") ?? "USD")
             items.append(.init(id: id, title: title, subtitle: subtitle, amount: amount, currencyCode: code))
         }
-        
+
         // Day items
         for day in trip.days {
             let dayLabel = trip.isDatesSet ? day.displayTitle : "Day \(day.order)"
-            
+
             for event in day.events {
                 add(
                     id: "event-\(event.id.uuidString)",
@@ -996,18 +976,18 @@ struct EditTripView: View {
                     currencyCode: event.costCurrencyCode
                 )
             }
-            
+
             for flight in day.flights {
                 let title: String = {
                     let ref = flight.flightNumber.trimmingCharacters(in: .whitespacesAndNewlines)
                     if ref.isEmpty { return flight.travelMode.title }
                     return (flight.travelMode == .drive || flight.travelMode == .walk) ? ref : ref.uppercased()
                 }()
-                
+
                 let from = flight.fromCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 let to = flight.toCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 let route = (!from.isEmpty && !to.isEmpty) ? "\(from) → \(to)" : ""
-                
+
                 add(
                     id: "flight-\(flight.id.uuidString)",
                     title: title,
@@ -1017,7 +997,7 @@ struct EditTripView: View {
                 )
             }
         }
-        
+
         // Parked ideas can also have costs (stored on Trip.parkedIdeas).
         for idea in trip.parkedIdeas {
             add(
@@ -1028,28 +1008,28 @@ struct EditTripView: View {
                 currencyCode: idea.costCurrencyCode
             )
         }
-        
+
         // Stable ordering.
         return items.sorted { a, b in
             if a.title != b.title { return a.title < b.title }
             return a.id < b.id
         }
     }
-    
+
     private var totalCostSummaryText: String? {
         guard !costLineItems.isEmpty else { return nil }
         let grouped = Dictionary(grouping: costLineItems, by: \.currencyCode)
             .mapValues { $0.map(\.amount).reduce(0, +) }
-        
+
         let sorted = grouped
             .map { (currencyCode: $0.key, total: $0.value) }
             .sorted { $0.currencyCode < $1.currencyCode }
-        
+
         guard !sorted.isEmpty else { return nil }
         if sorted.count == 1, let first = sorted.first {
             return "\(CurrencyFormatting.string(for: first.total, currencyCode: first.currencyCode)) \(first.currencyCode)"
         }
-        
+
         let shown = Array(sorted.prefix(2))
         let parts = shown.map { "\((CurrencyFormatting.string(for: $0.total, currencyCode: $0.currencyCode))) \($0.currencyCode)" }
         let extra = sorted.count - shown.count
@@ -1058,7 +1038,7 @@ struct EditTripView: View {
         }
         return parts.joined(separator: " • ")
     }
-    
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1083,13 +1063,13 @@ struct EditTripView: View {
                         resultTypes: .address
                     )
                 }
-                
+
                 Section {
                     Toggle(isOn: $isDatesSet) {
                         Label("Set dates", appIcon: "calendar-plus")
                     }
                     .tint(appAccentColor)
-                    
+
                     if isDatesSet {
                         HStack {
                             Label("Start date", appIcon: "calendar")
@@ -1103,7 +1083,7 @@ struct EditTripView: View {
                             .appCompactDateValue()
                             .accessibilityLabel("Start date")
                         }
-                        
+
                         HStack {
                             Label("End date", appIcon: "calendar")
                             Spacer(minLength: AppSpacing.xs)
@@ -1127,7 +1107,7 @@ struct EditTripView: View {
                             }
                         }
                     }
-                    
+
                     if let totalCostSummaryText {
                         Button {
                             showTotalCostsSheet = true
@@ -1142,7 +1122,7 @@ struct EditTripView: View {
                         }
                     }
                 }
-                
+
                 Section {
                     if let img = coverImage {
                         ZStack(alignment: .topTrailing) {
@@ -1159,7 +1139,7 @@ struct EditTripView: View {
                                         } label: {
                                             Label("Choose from Unsplash", appIcon: "sparkles")
                                         }
-                                        
+
                                         Button {
                                             showImagePicker = true
                                         } label: {
@@ -1170,7 +1150,7 @@ struct EditTripView: View {
                                     }
                                     .buttonStyle(.plain)
                                 }
-                            
+
                             Button {
                                 coverImage = nil
                                 pendingCoverImageData = nil
@@ -1193,7 +1173,7 @@ struct EditTripView: View {
                             } label: {
                                 Label("Choose from Unsplash", appIcon: "sparkles")
                             }
-                            
+
                             Button {
                                 showImagePicker = true
                             } label: {
@@ -1208,14 +1188,14 @@ struct EditTripView: View {
                         }
                     }
                 }
-                
+
                 Section {
                     Toggle("Add extra ideas column", isOn: $showParkedIdeas)
                         .tint(appAccentColor)
                 } footer: {
                     Text("The ideas column is not tied to a day and can be used to store activities on the side.")
                 }
-                
+
                 Section {
                     Button(role: .destructive) {
                         showDeleteConfirmation = true
@@ -1247,7 +1227,7 @@ struct EditTripView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     LiquidGlassIconButton(systemName: "xmark") { dismiss() }
                 }
-                
+
                 ToolbarItem(placement: .topBarTrailing) {
                     LiquidGlassIconButton(
                         systemName: "checkmark",
@@ -1336,18 +1316,18 @@ struct EditTripView: View {
             }
         }
     }
-    
+
     private enum DayRemapMode {
         case none
         case byIndex(dropTrailing: Bool)
         case byCalendarDate
     }
-    
+
     private func attemptSaveTrip() {
         if originalIsDatesSet == false, isDatesSet {
             let calendar = Calendar.current
             let totalDays = max(1, (calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 0) + 1)
-            
+
             if originalDaysSnapshot.count > totalDays {
                 let dropped = originalDaysSnapshot.suffix(from: totalDays)
                 let activities = dropped.map { $0.events.count }.reduce(0, +)
@@ -1358,12 +1338,12 @@ struct EditTripView: View {
                 showConvertDatesDropAlert = true
                 return
             }
-            
+
             saveTrip(dayRemap: .byIndex(dropTrailing: false))
             dismiss()
             return
         }
-        
+
         if originalIsDatesSet, isDatesSet {
             let calendar = Calendar.current
             let startChanged = !calendar.isDate(originalStartDate, inSameDayAs: startDate)
@@ -1384,11 +1364,11 @@ struct EditTripView: View {
                 return
             }
         }
-        
+
         saveTrip(dayRemap: .none)
         dismiss()
     }
-    
+
     private func saveTrip(dayRemap: DayRemapMode) {
         trip.name = name
         trip.destination = destination
@@ -1399,11 +1379,11 @@ struct EditTripView: View {
         trip.endDate = endDate
         trip.isDatesSet = isDatesSet
         trip.unscheduledDaysCount = max(1, unscheduledDaysCount)
-        
+
         let coverData = pendingCoverImageData ?? coverImage?.jpegData(compressionQuality: 0.8)
         trip.coverImageData = coverData
         trip.showParkedIdeas = showParkedIdeas
-        
+
         switch dayRemap {
         case .none:
             break
@@ -1413,15 +1393,15 @@ struct EditTripView: View {
             remapDaysByCalendarDate()
         }
     }
-    
+
     private func remapDaysByIndex(dropTrailing: Bool) {
         let calendar = Calendar.current
         let totalDays = max(1, (calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 0) + 1)
         let oldDays = dropTrailing ? Array(originalDaysSnapshot.prefix(totalDays)) : originalDaysSnapshot
-        
+
         var newDays: [TripDay] = []
         newDays.reserveCapacity(totalDays)
-        
+
         for offset in 0..<totalDays {
             let date = calendar.date(byAdding: .day, value: offset, to: startDate) ?? startDate
             if offset < oldDays.count {
@@ -1457,16 +1437,16 @@ struct EditTripView: View {
                 )
             }
         }
-        
+
         trip.days = newDays
     }
-    
+
     private func remapDaysByCalendarDate() {
         let calendar = Calendar.current
         let totalDays = max(1, (calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 0) + 1)
         var newDays: [TripDay] = []
         newDays.reserveCapacity(totalDays)
-        
+
         for offset in 0..<totalDays {
             let date = calendar.date(byAdding: .day, value: offset, to: startDate) ?? startDate
             if let existing = originalDaysSnapshot.first(where: { calendar.isDate($0.date, inSameDayAs: date) }) {
@@ -1501,7 +1481,7 @@ struct EditTripView: View {
                 )
             }
         }
-        
+
         trip.days = newDays
     }
 }

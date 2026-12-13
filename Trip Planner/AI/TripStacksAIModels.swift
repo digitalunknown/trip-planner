@@ -12,7 +12,7 @@ struct AITripSummary: Hashable, Codable {
     var startDate: String?
     var endDate: String?
     var isDatesSet: Bool
-    
+
     init(
         name: String,
         destination: String,
@@ -33,7 +33,7 @@ struct AIPlaceSummary: Hashable, Codable {
     var location: String
     var category: String
     var note: String
-    
+
     init(name: String, location: String, category: String = "", note: String = "") {
         self.name = name
         self.location = location
@@ -52,7 +52,7 @@ struct AITripDraft: Hashable, Codable, Identifiable {
     var unscheduledDaysCount: Int
     var summary: String
     var confidence: Double
-    
+
     init(
         name: String = "",
         destination: String = "",
@@ -82,18 +82,18 @@ extension AITripDraft {
         calendar.locale = Locale(identifier: "en_US_POSIX")
         return calendar
     }
-    
+
     /// Roll past-year AI dates forward to the next upcoming occurrence.
     mutating func normalizeUpcomingDates(reference: Date = Date()) {
         guard isDatesSet else { return }
         guard var start = Self.parseDraftISODate(startDate),
               var end = Self.parseDraftISODate(endDate) else { return }
-        
+
         let calendar = Self.utcCalendar
         start = calendar.startOfDay(for: start)
         end = calendar.startOfDay(for: end)
         let today = calendar.startOfDay(for: reference)
-        
+
         while end < start {
             end = calendar.date(byAdding: .year, value: 1, to: end) ?? end
         }
@@ -103,12 +103,75 @@ extension AITripDraft {
             end = calendar.date(byAdding: .year, value: 1, to: end) ?? end
             guardCount += 1
         }
-        
+
         startDate = Self.formatDraftISODate(start)
         endDate = Self.formatDraftISODate(end)
         unscheduledDaysCount = 0
     }
-    
+
+    /// Inclusive range: a 5-day trip starting Monday ends Friday.
+    mutating func applyStartAnchor(_ start: Date, dayCount: Int, calendar: Calendar = .current) {
+        let days = min(max(dayCount, 1), 30)
+        let startDay = calendar.startOfDay(for: start)
+        let endDay = calendar.date(byAdding: .day, value: days - 1, to: startDay) ?? startDay
+        isDatesSet = true
+        startDate = Self.formatCivilDate(startDay, calendar: calendar)
+        endDate = Self.formatCivilDate(endDay, calendar: calendar)
+        unscheduledDaysCount = 0
+    }
+
+    mutating func applyStartDateKeepingEnd(_ start: Date, calendar: Calendar = .current) {
+        let startDay = calendar.startOfDay(for: start)
+        let endDay = parseEndDate(calendar: calendar).map { calendar.startOfDay(for: $0) } ?? startDay
+        isDatesSet = true
+        startDate = Self.formatCivilDate(startDay, calendar: calendar)
+        endDate = Self.formatCivilDate(max(startDay, endDay), calendar: calendar)
+        unscheduledDaysCount = 0
+    }
+
+    mutating func applyEndDate(_ end: Date, calendar: Calendar = .current) {
+        let endDay = calendar.startOfDay(for: end)
+        let startDay = parseStartDate(calendar: calendar).map { calendar.startOfDay(for: $0) } ?? endDay
+        let resolvedStart = min(startDay, endDay)
+        isDatesSet = true
+        startDate = Self.formatCivilDate(resolvedStart, calendar: calendar)
+        endDate = Self.formatCivilDate(max(resolvedStart, endDay), calendar: calendar)
+        unscheduledDaysCount = 0
+    }
+
+    mutating func clearCalendarDates(keepingDayCount dayCount: Int) {
+        isDatesSet = false
+        startDate = nil
+        endDate = nil
+        unscheduledDaysCount = min(max(dayCount, 1), 30)
+    }
+
+    func parseStartDate(calendar: Calendar = .current) -> Date? {
+        Self.parseCivilDate(startDate, calendar: calendar)
+    }
+
+    func parseEndDate(calendar: Calendar = .current) -> Date? {
+        Self.parseCivilDate(endDate, calendar: calendar)
+    }
+
+    private static func parseCivilDate(_ raw: String?, calendar: Calendar) -> Date? {
+        guard let raw, raw.count >= 10 else { return nil }
+        let parts = String(raw.prefix(10)).split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else { return nil }
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    }
+
+    private static func formatCivilDate(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = parts.year ?? 0
+        let month = parts.month ?? 0
+        let day = parts.day ?? 0
+        return String(format: "%04d-%02d-%02d", year, month, day)
+    }
+
     private static func parseDraftISODate(_ raw: String?) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
         let df = DateFormatter()
@@ -118,7 +181,7 @@ extension AITripDraft {
         df.dateFormat = "yyyy-MM-dd"
         return df.date(from: raw)
     }
-    
+
     private static func formatDraftISODate(_ date: Date) -> String {
         let df = DateFormatter()
         df.calendar = Calendar(identifier: .gregorian)
@@ -134,7 +197,7 @@ struct AIUserLocation: Codable, Hashable {
     var label: String
     var latitude: Double
     var longitude: Double
-    
+
     init(label: String, latitude: Double, longitude: Double) {
         self.label = label
         self.latitude = latitude
@@ -164,7 +227,7 @@ struct AIRequest: Codable {
     /// Answers from a clarifying-question turn, keyed by question id.
     /// Omitted on the first request and when empty.
     var clarificationAnswers: [String: String]?
-    
+
     init(
         mode: AIMode,
         text: String,
@@ -261,7 +324,7 @@ struct AIRouting: Codable, Hashable {
     var isRecommendation: Bool
     var radiusMiles: Double?
     var driveHours: Double?
-    
+
     init(
         requestedMode: String = "",
         resolvedMode: String = "",
@@ -629,7 +692,7 @@ struct AIResponse: Codable {
     var questions: AIClarificationQuestionBox?
     /// Whatever the proxy had already understood when it asked a question.
     var partialIntent: AITripIntent?
-    
+
     init(
         intent: String = "",
         clarificationNeeded: Bool = false,
@@ -717,13 +780,13 @@ struct AIResponse: Codable {
 enum TripStacksAIError: LocalizedError {
     case invalidResponse
     case http(status: Int, body: String)
-    
+
     /// Short code from the API `{ "error": "..." }` payload when present.
     var serverErrorCode: String? {
         guard case let .http(_, body) = self else { return nil }
         return Self.parseServerError(from: body)
     }
-    
+
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
@@ -739,7 +802,7 @@ enum TripStacksAIError: LocalizedError {
             return "Server error (\(status))."
         }
     }
-    
+
     private static func parseServerError(from body: String) -> String? {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let data = trimmed.data(using: .utf8),
@@ -760,16 +823,16 @@ enum AIDayMapping {
     ) -> [PlanDayItem] {
         let nonIdeas = dayOptions.filter { !$0.isParkedIdeas }
         let fallback = defaultDayID ?? nonIdeas.first?.id ?? dayOptions.first?.id
-        
+
         return items.map { item in
             var updated = item
             if updated.dayID != nil { return updated }
-            
+
             if let index = updated.dayIndex, index >= 0, index < nonIdeas.count {
                 updated.dayID = nonIdeas[index].id
                 return updated
             }
-            
+
             let label = updated.dayLabel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if !label.isEmpty,
                let match = nonIdeas.first(where: {
@@ -778,16 +841,16 @@ enum AIDayMapping {
                 updated.dayID = match.id
                 return updated
             }
-            
+
             updated.dayID = fallback
             return updated
         }
     }
-    
+
     static func inferredDayCount(from text: String) -> Int? {
         let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }
-        
+
         let patterns = [
             #"\b(\d{1,2})\s*-?\s*days?\b"#,
             #"\b(\d{1,2})\s+day\s+trip\b"#,
@@ -811,7 +874,7 @@ enum AIDayMapping {
         }
         return nil
     }
-    
+
     static func resolvedDayCount(for trip: AITripDraft, promptText: String) -> Int {
         if trip.isDatesSet,
            let start = Self.parseISODate(trip.startDate),
@@ -829,18 +892,18 @@ enum AIDayMapping {
         let inferred = inferredDayCount(from: promptText) ?? 0
         return min(max(max(trip.unscheduledDaysCount, inferred), 1), 30)
     }
-    
+
     /// Item floor that can finish inside one Gemini response (long trips still get 8–12, not 22).
     static func completableItemCount(dayCount: Int) -> Int {
         let days = min(max(dayCount, 1), 30)
         return max(8, min(days + 4, 12))
     }
-    
+
     /// Spread day-scoped activities across 0…dayCount-1 when the model collapsed onto day 0.
     static func spreadCreateTripItems(_ items: [PlanDayItem], dayCount: Int) -> [PlanDayItem] {
         let n = min(max(dayCount, 1), 30)
         guard n >= 2, !items.isEmpty else { return items }
-        
+
         var updated = items.map { item -> PlanDayItem in
             var copy = item
             if copy.dayIndex == nil {
@@ -854,17 +917,17 @@ enum AIDayMapping {
             }
             return copy
         }
-        
+
         func isHotel(_ item: PlanDayItem) -> Bool {
             item.kind == .activity && item.category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "hotel"
         }
         func isDayScoped(_ item: PlanDayItem) -> Bool {
             item.kind == .activity && !isHotel(item)
         }
-        
+
         let dayScoped = updated.filter(isDayScoped)
         guard !dayScoped.isEmpty else { return updated }
-        
+
         let covered = Set(dayScoped.compactMap { item -> Int? in
             guard let index = item.dayIndex, (0..<n).contains(index) else { return nil }
             return index
@@ -872,7 +935,7 @@ enum AIDayMapping {
         let allOnFirst = dayScoped.allSatisfy { ($0.dayIndex ?? 0) == 0 }
         let minCoverage = min(n, max(2, Int(ceil(Double(n) * 0.6))))
         guard allOnFirst || covered.count < minCoverage else { return updated }
-        
+
         var slot = 0
         for idx in updated.indices {
             let item = updated[idx]
@@ -895,7 +958,7 @@ enum AIDayMapping {
         }
         return updated
     }
-    
+
     private static func dayIndex(fromLabel label: String) -> Int? {
         let raw = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let regex = try? NSRegularExpression(pattern: #"day\s*(\d+)"#, options: .caseInsensitive),
@@ -906,7 +969,7 @@ enum AIDayMapping {
               value >= 1 else { return nil }
         return value - 1
     }
-    
+
     private static func parseISODate(_ raw: String?) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
         let df = DateFormatter()
@@ -916,7 +979,7 @@ enum AIDayMapping {
         df.dateFormat = "yyyy-MM-dd"
         return df.date(from: raw)
     }
-    
+
     private static func formatISODate(_ date: Date) -> String {
         let df = DateFormatter()
         df.calendar = Calendar(identifier: .gregorian)
@@ -925,7 +988,7 @@ enum AIDayMapping {
         df.dateFormat = "yyyy-MM-dd"
         return df.string(from: date)
     }
-    
+
     /// Deterministic date-range extraction (ISO or month/day phrases like "December 23 – January 1").
     static func extractTripDateRange(from text: String, reference: Date = Date()) -> (start: String, end: String)? {
         let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -934,7 +997,7 @@ enum AIDayMapping {
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         calendar.locale = Locale(identifier: "en_US_POSIX")
         let today = calendar.startOfDay(for: reference)
-        
+
         func rollUpcoming(start: Date, end: Date) -> (Date, Date) {
             var s = calendar.startOfDay(for: start)
             var e = calendar.startOfDay(for: end)
@@ -949,7 +1012,7 @@ enum AIDayMapping {
             }
             return (s, e)
         }
-        
+
         if let regex = try? NSRegularExpression(
             pattern: #"\b(\d{4}-\d{2}-\d{2})\s*(?:to|through|thru|until|-|–|—)\s*(\d{4}-\d{2}-\d{2})\b"#,
             options: .caseInsensitive
@@ -962,7 +1025,7 @@ enum AIDayMapping {
             let rolled = rollUpcoming(start: start, end: end)
             return (formatISODate(rolled.0), formatISODate(rolled.1))
         }
-        
+
         let months = "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sep|sept|october|oct|november|nov|december|dec"
         let pattern =
             #"\b("# + months + #")\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?"# +
@@ -979,19 +1042,19 @@ enum AIDayMapping {
               let endDay = Int(raw[d2]),
               let startMonth = monthIndex(String(raw[m1])),
               let endMonth = monthIndex(String(raw[m2])) else { return nil }
-        
+
         let y1Range = Range(match.range(at: 3), in: raw)
         let y2Range = Range(match.range(at: 6), in: raw)
         let y1 = y1Range.flatMap { Int(raw[$0]) }
         let y2 = y2Range.flatMap { Int(raw[$0]) }
         let refYear = calendar.component(.year, from: today)
-        
+
         var startYear = y1 ?? refYear
         var endYear = y2 ?? startYear
         if y2 == nil, endMonth < startMonth {
             endYear = startYear + 1
         }
-        
+
         var startComps = DateComponents(year: startYear, month: startMonth, day: startDay)
         var endComps = DateComponents(year: endYear, month: endMonth, day: endDay)
         if y1 == nil, y2 == nil {
@@ -1003,7 +1066,7 @@ enum AIDayMapping {
         let rolled = rollUpcoming(start: start, end: end)
         return (formatISODate(rolled.0), formatISODate(rolled.1))
     }
-    
+
     private static func monthIndex(_ name: String) -> Int? {
         let key = name.lowercased()
         let map: [String: Int] = [
@@ -1014,12 +1077,12 @@ enum AIDayMapping {
         ]
         return map[key]
     }
-    
+
     /// Count of venue activities MapKit failed to resolve.
     static func unresolvedVenueCount(_ items: [PlanDayItem]) -> Int {
         items.filter(\.isLocationUnresolved).count
     }
-    
+
     static func needsLocationRefill(_ items: [PlanDayItem]) -> Bool {
         let venues = items.filter {
             $0.kind == .activity || $0.kind == .place
@@ -1028,7 +1091,7 @@ enum AIDayMapping {
         let unresolved = unresolvedVenueCount(items)
         return unresolved >= max(2, Int(ceil(Double(venues.count) * 0.4)))
     }
-    
+
     /// Pull an explicit stay from prompts like "staying at The Plaza".
     static func extractNamedStay(from text: String) -> String? {
         let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1050,7 +1113,7 @@ enum AIDayMapping {
         }
         return nil
     }
-    
+
     /// Force the user's named hotel into seed items (replace invented stays).
     static func applyNamedStay(
         _ items: [PlanDayItem],
@@ -1061,12 +1124,12 @@ enum AIDayMapping {
         guard let stayName = extractNamedStay(from: text) else { return items }
         let dest = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         let location = dest.isEmpty ? stayName : "\(stayName), \(dest)"
-        
+
         func isHotel(_ item: PlanDayItem) -> Bool {
             item.kind == .activity &&
             item.category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "hotel"
         }
-        
+
         let hotels = items.filter(isHotel)
         if !hotels.isEmpty {
             return items.map { item in
@@ -1089,7 +1152,7 @@ enum AIDayMapping {
                 return copy
             }
         }
-        
+
         let hotel = PlanDayItem(
             kind: .activity,
             dayIndex: 0,
