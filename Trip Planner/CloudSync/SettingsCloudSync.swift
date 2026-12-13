@@ -1,6 +1,6 @@
 import Foundation
 
-struct SettingsSnapshot: Codable {
+nonisolated struct SettingsSnapshot: Codable {
     var appearanceModeRaw: String
     var hapticsEnabled: Bool
     var parallaxEffectsEnabled: Bool

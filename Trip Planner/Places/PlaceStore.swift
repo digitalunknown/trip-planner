@@ -240,7 +240,7 @@ class PlaceStore {
     func resolveMapKitMatchIfNeeded(placeID: UUID, force: Bool = false) async {
         guard #available(iOS 18.0, *) else { return }
         guard CloudSyncPaths.isSignedInToApple() else { return }
-        guard var existing = place(id: placeID) else { return }
+        guard let existing = place(id: placeID) else { return }
         
         if !force {
             if existing.hasAppleMapsMatch {

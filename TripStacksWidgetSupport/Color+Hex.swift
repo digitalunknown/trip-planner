@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    init(hex: UInt32) {
+    nonisolated init(hex: UInt32) {
         let r = Double((hex >> 16) & 0xFF) / 255.0
         let g = Double((hex >> 8) & 0xFF) / 255.0
         let b = Double(hex & 0xFF) / 255.0
@@ -10,7 +10,7 @@ extension Color {
     }
     
     /// Light/dark pair that follows the interface style (not a one-shot snapshot).
-    static func adaptive(light: UInt32, dark: UInt32) -> Color {
+    nonisolated static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
             let hex = traits.userInterfaceStyle == .dark ? dark : light
             let r = CGFloat((hex >> 16) & 0xFF) / 255

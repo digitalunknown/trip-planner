@@ -81,7 +81,8 @@ class TripStore {
         let urlSet = urls
         configurePresenterIfNeeded(for: urlSet)
 
-        ioQueue.async {
+        ioQueue.async { [weak self] in
+            guard let self else { return }
             // One-time migration: if iCloud is enabled but empty, seed it from local.
             if let iCloud = urlSet.iCloud {
                 do {

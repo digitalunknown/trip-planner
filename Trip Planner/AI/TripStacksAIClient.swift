@@ -2,11 +2,11 @@ import Foundation
 import StoreKit
 
 struct TripStacksAIClient {
-    static let defaultEndpoint = URL(string: "https://trip-planner-ai-proxy.vercel.app/api/ai")!
+    nonisolated static let defaultEndpoint = URL(string: "https://trip-planner-ai-proxy.vercel.app/api/ai")!
     
     let endpoint: URL
     
-    init(endpoint: URL = TripStacksAIClient.defaultEndpoint) {
+    nonisolated init(endpoint: URL = TripStacksAIClient.defaultEndpoint) {
         self.endpoint = endpoint
     }
     

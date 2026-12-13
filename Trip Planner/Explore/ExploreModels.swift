@@ -142,7 +142,7 @@ struct ExploreStaffPick: Identifiable, Hashable, Codable {
 }
 
 /// Feed activity DTO — content JSON omits `id` / `photoData`; we mint EventItems locally.
-struct ExploreActivityPayload: Codable, Hashable {
+nonisolated struct ExploreActivityPayload: Codable, Hashable {
     var title: String
     var description: String
     var time: String

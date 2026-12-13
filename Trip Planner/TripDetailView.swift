@@ -3190,12 +3190,12 @@ struct EventAnnotation: Identifiable {
 
 // (Map clustering removed)
 
-enum EventDocumentSource: String, Codable, Hashable {
+nonisolated enum EventDocumentSource: String, Codable, Hashable {
     case files
     case photoLibrary
 }
 
-struct EventDocument: Identifiable, Hashable, Codable {
+nonisolated struct EventDocument: Identifiable, Hashable, Codable {
     let id: UUID
     var fileName: String
     var fileExtension: String
@@ -3226,7 +3226,7 @@ struct EventDocument: Identifiable, Hashable, Codable {
     }
 }
 
-struct EventItem: Identifiable, Hashable, Codable, Transferable {
+nonisolated struct EventItem: Identifiable, Hashable, Codable, Transferable {
     let id: UUID
     var title: String
     var description: String
@@ -3665,7 +3665,7 @@ enum TravelMode: String, Codable, CaseIterable, Hashable {
     }
 }
 
-enum EventAccent: String, Codable, CaseIterable, Hashable {
+nonisolated enum EventAccent: String, Codable, CaseIterable, Hashable {
     /// Flockt palette — each case is a background + foreground pair.
     case blush
     case burgundy
@@ -3771,7 +3771,7 @@ enum EventAccent: String, Codable, CaseIterable, Hashable {
 
 
 private extension UTType {
-    static let eventItem = UTType.data
+    nonisolated static let eventItem = UTType.data
 }
 
 #Preview {

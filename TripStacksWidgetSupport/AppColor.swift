@@ -22,9 +22,9 @@ enum AppColor {
     static let boardChrome = Color.adaptive(light: 0xD0D0D6, dark: 0x4A4A4A)
     
     /// Primary copy. Dark `#F4F5F5`.
-    static let textStrong = Color.adaptive(light: 0x0A0A0A, dark: 0xF4F5F5)
+    nonisolated static let textStrong = Color.adaptive(light: 0x0A0A0A, dark: 0xF4F5F5)
     /// Secondary copy — solid grey, not faded primary. `#8A8A8A`.
-    static let textWeak = Color(hex: 0x8A8A8A)
+    nonisolated static let textWeak = Color(hex: 0x8A8A8A)
     
     /// Hairline between rows. Solid, not white-at-opacity.
     static let divider = Color.adaptive(light: 0xE8E8E8, dark: 0x2A2A2A)

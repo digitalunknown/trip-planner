@@ -1,18 +1,18 @@
 import Foundation
 
-enum WidgetAppGroup: Sendable {
-    nonisolated static let id = "group.digitalunknown.Trip-Planner"
-    nonisolated static let snapshotFile = "widget-trip-snapshot.plist"
-    nonisolated static let coverFile = "widget-trip-cover.jpg"
-    nonisolated static let statusFile = "widget-status.txt"
+nonisolated enum WidgetAppGroup: Sendable {
+    static let id = "group.digitalunknown.Trip-Planner"
+    static let snapshotFile = "widget-trip-snapshot.plist"
+    static let coverFile = "widget-trip-cover.jpg"
+    static let statusFile = "widget-status.txt"
 }
 
-struct WidgetSnapshotRead {
+nonisolated struct WidgetSnapshotRead {
     var envelope: WidgetSnapshotEnvelope?
     var diagnostics: String
 }
 
-enum WidgetSnapshotStore {
+nonisolated enum WidgetSnapshotStore {
     nonisolated static var containerURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetAppGroup.id)
     }

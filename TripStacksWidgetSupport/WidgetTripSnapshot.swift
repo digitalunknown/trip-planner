@@ -1,28 +1,28 @@
 import Foundation
 
-enum WidgetKindID {
+nonisolated enum WidgetKindID {
     /// Bump when Home Screen keeps a stale WidgetKit binary.
     static let trip = "digitalunknown.TripStacks.trip.v4"
 }
 
-enum WidgetKnownTripID {
+nonisolated enum WidgetKnownTripID {
     /// Seeded onboarding Tokyo trip — never preferred over a real trip.
     static let onboardingSample = UUID(uuidString: "00000000-0000-0000-0000-000000000777")!
 }
 
-enum WidgetDateMode: String, Codable, Sendable {
+nonisolated enum WidgetDateMode: String, Codable, Sendable {
     case dated
     case undated
 }
 
-enum WidgetTripSelection: String, Codable, Sendable {
+nonisolated enum WidgetTripSelection: String, Codable, Sendable {
     case inProgress
     case upcoming
     case unscheduled
     case past
 }
 
-enum WidgetItemKind: String, Codable, Sendable {
+nonisolated enum WidgetItemKind: String, Codable, Sendable {
     case flight
     case activity
     case hotel
@@ -40,7 +40,7 @@ enum WidgetItemKind: String, Codable, Sendable {
     }
 }
 
-struct WidgetTripItem: Codable, Equatable, Identifiable, Sendable {
+nonisolated struct WidgetTripItem: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var kind: WidgetItemKind
     var title: String
@@ -61,7 +61,7 @@ struct WidgetTripItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-struct WidgetDayPeek: Codable, Equatable, Identifiable, Sendable {
+nonisolated struct WidgetDayPeek: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var label: String
     var detail: String
@@ -71,7 +71,7 @@ struct WidgetDayPeek: Codable, Equatable, Identifiable, Sendable {
     var resolvedItems: [WidgetTripItem] { items ?? [] }
 }
 
-struct WidgetTripSnapshot: Codable, Equatable, Sendable {
+nonisolated struct WidgetTripSnapshot: Codable, Equatable, Sendable {
     var tripID: UUID
     var tripName: String
     var destination: String
@@ -151,7 +151,7 @@ struct WidgetTripSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-struct WidgetSnapshotEnvelope: Codable, Equatable, Sendable {
+nonisolated struct WidgetSnapshotEnvelope: Codable, Equatable, Sendable {
     var trip: WidgetTripSnapshot?
     var lastUpdated: Date
 }

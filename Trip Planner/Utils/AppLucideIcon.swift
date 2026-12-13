@@ -6,14 +6,14 @@ import UIKit
 /// with SF Symbol fallback when no mapping exists (activity pickers, rare glyphs).
 enum AppLucide {
     /// Leading icon in Form / field rows. Figma field glyphs are 24.
-    static let fieldSize: CGFloat = 24
-    static let chromeSize: CGFloat = fieldSize
+    nonisolated static let fieldSize: CGFloat = 24
+    nonisolated static let chromeSize: CGFloat = fieldSize
     /// Toolbar / liquid-glass controls.
-    static let toolbarSize: CGFloat = 24
+    nonisolated static let toolbarSize: CGFloat = 24
     /// Dense list glyphs (checklist rows, compact chips).
-    static let compactSize: CGFloat = 20
+    nonisolated static let compactSize: CGFloat = 20
     /// Tab bar glyph size (template UIImage).
-    static let tabSize: CGFloat = 24
+    nonisolated static let tabSize: CGFloat = 24
     
     /// High-contrast label color that stays visible on liquid glass.
     static var labelColor: Color { Color(uiColor: .label) }

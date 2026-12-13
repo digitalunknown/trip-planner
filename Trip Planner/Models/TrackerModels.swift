@@ -1,6 +1,6 @@
 import Foundation
 
-enum TrackerType: String, Codable, CaseIterable, Hashable, Identifiable {
+nonisolated enum TrackerType: String, Codable, CaseIterable, Hashable, Identifiable {
     case countries
     case states
     case continents
@@ -46,7 +46,7 @@ struct TrackerItem: Identifiable, Hashable, Codable {
     var subtitle: String?
 }
 
-struct TrackerVisitedState: Codable {
+nonisolated struct TrackerVisitedState: Codable {
     var visitedIDsByTracker: [TrackerType: Set<String>]
 
     init(visitedIDsByTracker: [TrackerType: Set<String>] = [:]) {
