@@ -31,22 +31,48 @@ enum SignInOnboardingPage: Int, CaseIterable, Identifiable {
     }
     
     var overlaysCopyOnVisual: Bool { self == .places }
+    
+    /// Slides shown before sign-in. The Explore slide is omitted while that tab is hidden.
+    static var visiblePages: [SignInOnboardingPage] {
+        allCases.filter { $0 != .explore || FeatureFlags.exploreTabEnabled }
+    }
+    
+    /// Keeps a page index on a slide that is actually shown.
+    static func clampedIndex(_ page: Int) -> Int {
+        let last = max(visiblePages.count - 1, 0)
+        return min(max(page, 0), last)
+    }
 }
 
 struct SignInOnboardingPager: View {
     @Binding var page: Int
     
+    private var pages: [SignInOnboardingPage] { SignInOnboardingPage.visiblePages }
+    
+    private var pageBinding: Binding<Int> {
+        Binding(
+            get: { SignInOnboardingPage.clampedIndex(page) },
+            set: { page = SignInOnboardingPage.clampedIndex($0) }
+        )
+    }
+    
     var body: some View {
-        TabView(selection: $page) {
-            ForEach(SignInOnboardingPage.allCases) { item in
+        TabView(selection: pageBinding) {
+            ForEach(Array(pages.enumerated()), id: \.element.id) { index, item in
                 SignInOnboardingSlide(page: item)
-                    .tag(item.rawValue)
+                    .tag(index)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .background(AppDetailSurface.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.easeInOut(duration: 0.28), value: page)
+        .onAppear {
+            let clamped = SignInOnboardingPage.clampedIndex(page)
+            if page != clamped {
+                page = clamped
+            }
+        }
     }
 }
 
