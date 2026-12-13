@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Shared background + subtle stroke for trip-board cards (activities, flights, reminders).
-/// - Dark mode: adds a soft 1pt white hairline to distinguish cards from the day column glass.
+/// - Dark mode: fill-only contrast against day-column glass (no stroke).
 /// - Light mode: matches existing 1pt shadowed black stroke.
 struct BoardCardChrome: ViewModifier {
     let cornerRadius: CGFloat

@@ -456,7 +456,9 @@ struct TripDetailView: View {
     private var mainLayout: some View {
         GeometryReader { geo in
             let totalHeight = geo.size.height
-            let handleHeight: CGFloat = 24
+            // Include the board's former 12pt top inset so the grabber sits in the
+            // full visual gap between the map and the day columns.
+            let handleHeight: CGFloat = 36
             let mapHeight = totalHeight * splitRatio
             let kanbanHeight = totalHeight - mapHeight - handleHeight
             
@@ -466,6 +468,7 @@ struct TripDetailView: View {
                     mapPlaceholder
                 }
                 .frame(height: mapHeight)
+                .clipped()
                 .ignoresSafeArea(edges: .top)
                 
                 dragHandle(mapHeight: mapHeight, totalHeight: totalHeight, handleHeight: handleHeight)
@@ -1626,7 +1629,7 @@ private extension TripDetailView {
                     return max(safeWidth * 0.8, 0)
                 }
             }()
-            let columnHeight = max(safeHeight - 24, 0)
+            let columnHeight = max(safeHeight - 12, 0)
             let tripHasNoItems = tripDays.allSatisfy { $0.events.isEmpty && $0.reminders.isEmpty && $0.checklists.isEmpty && $0.flights.isEmpty }
             let viewport = CGRect(x: 0, y: 0, width: safeWidth, height: safeHeight)
             ScrollViewReader { proxy in
@@ -1706,7 +1709,8 @@ private extension TripDetailView {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
+                    .padding(.top, 0)
+                    .padding(.bottom, 12)
                 }
                 .coordinateSpace(name: "dayScroll")
                 .onAppear {

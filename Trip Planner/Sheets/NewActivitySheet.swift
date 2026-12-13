@@ -419,6 +419,21 @@ struct NewActivitySheet: View {
         }
     }
     
+    private var transportRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                openInButton(title: "Google Maps", lucide: "map", url: googleMapsURL)
+                openInButton(title: "Apple Maps", lucide: "map", url: appleMapsURL)
+                openInButton(title: "Lyft", lucide: "car-front", url: lyftURL)
+                openInButton(title: "Uber", lucide: "car-front", url: uberURL)
+            }
+        }
+        .containerShape(Rectangle())
+        .scrollClipDisabled()
+        .contentMargins(.horizontal, 0, for: .scrollContent)
+        .foregroundStyle(AppColor.textStrong)
+    }
+    
     @ViewBuilder
     private func openInButton(title: String, lucide: String, url: URL?) -> some View {
         Button {
@@ -765,22 +780,15 @@ struct NewActivitySheet: View {
                     )
                     
                     if isEditing, !location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                openInButton(title: "Google Maps", lucide: "map", url: googleMapsURL)
-                                openInButton(title: "Apple Maps", lucide: "map", url: appleMapsURL)
-                                openInButton(title: "Lyft", lucide: "car-front", url: lyftURL)
-                                openInButton(title: "Uber", lucide: "car-front", url: uberURL)
-                            }
-                        }
-                        .scrollClipDisabled()
-                        .foregroundStyle(AppColor.textStrong)
+                        transportRow
                     }
                 }
+                .containerShape(Rectangle())
             }
             .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+            .listRowBackground(Rectangle().fill(Color.clear))
             .listRowSeparator(.hidden)
+            .containerShape(Rectangle())
             
             applePlaceInfoSection
             
