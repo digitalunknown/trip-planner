@@ -6,8 +6,19 @@ enum AppColor {
     static let page = Color.adaptive(light: 0xF4F5F5, dark: 0x0A0A0A)
     /// Field / grouped card. Dark `#171717`.
     static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x171717)
-    /// Nested control / board card. Dark `#2C2C2C` (slightly lighter than before for clearer separation).
+    /// Nested control (chips, pills). Dark `#2C2C2C`.
     static let elevated = Color.adaptive(light: 0xFFFFFF, dark: 0x2C2C2C)
+    
+    // MARK: Trip board (day columns + map split)
+    
+    /// Raised fill on the trip board — activity, reminder, and travel cards.
+    /// Dark `#363636` (softer than `#404040`, still above column glass / `elevated`).
+    static let boardFill = Color.adaptive(light: 0xFFFFFF, dark: 0x363636)
+    
+    /// Shared chrome on the trip board — unfilled Total-active track, map/board
+    /// drag handle, and the expanded day-header divider.
+    /// Light `#D0D0D6` (existing track grey). Dark `#4A4A4A` (quieter than white@40%).
+    static let boardChrome = Color.adaptive(light: 0xD0D0D6, dark: 0x4A4A4A)
     
     /// Primary copy. Dark `#F4F5F5`.
     static let textStrong = Color.adaptive(light: 0x0A0A0A, dark: 0xF4F5F5)
