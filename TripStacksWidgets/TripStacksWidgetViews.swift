@@ -430,7 +430,7 @@ private struct LargeTripWidget: View {
             )
             .padding(14)
         }
-        .frame(maxWidth: .infinity, height: 108)
+        .frame(maxWidth: .infinity, minHeight: 108, maxHeight: 108)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
