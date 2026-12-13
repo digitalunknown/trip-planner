@@ -89,6 +89,8 @@ struct TripStacksWidget: Widget {
         StaticConfiguration(kind: WidgetKindID.trip, provider: TripStacksTimelineProvider()) { entry in
             TripStacksWidgetView(entry: entry)
                 .widgetAccentable() // adopt system-tinted/accented rendering where appropriate
+                // Page fill is edge-to-edge; do not disable content margins or the header
+                // and cover thumb sit in the rounded chrome and get clipped.
                 .containerBackground(for: .widget) {
                     WidgetPalette.page
                 }
@@ -96,7 +98,6 @@ struct TripStacksWidget: Widget {
         .configurationDisplayName("TripStacks")
         .description("See the trip that matters now — today’s stack or what’s next.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-        .contentMarginsDisabled()
     }
 }
 

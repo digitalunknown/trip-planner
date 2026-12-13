@@ -89,6 +89,44 @@ enum WidgetPalette {
     }
 }
 
+/// Vertical budget for Home Screen families. Medium is as short as small (~155pt),
+/// so it cannot show a header plus three full-height stack cards.
+private enum WidgetFamilyLayout {
+    static func maxRows(for family: WidgetFamily) -> Int {
+        switch family {
+        case .systemSmall: return 3
+        case .systemMedium: return 2
+        case .systemLarge: return 3
+        default: return 2
+        }
+    }
+    
+    static func rowHeight(for family: WidgetFamily) -> CGFloat {
+        switch family {
+        case .systemSmall: return 26
+        case .systemMedium: return 32
+        case .systemLarge: return 36
+        default: return 32
+        }
+    }
+    
+    static func rowSpacing(for family: WidgetFamily) -> CGFloat {
+        switch family {
+        case .systemLarge: return 6
+        default: return 4
+        }
+    }
+    
+    static func coverSize(for family: WidgetFamily) -> CGFloat {
+        switch family {
+        case .systemSmall: return 28
+        case .systemMedium: return 32
+        case .systemLarge: return 36
+        default: return 32
+        }
+    }
+}
+
 struct TripStacksWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: TripStacksWidgetEntry
@@ -109,6 +147,7 @@ struct TripStacksWidgetView: View {
             }
         }
         .foregroundStyle(WidgetPalette.textStrong)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -126,7 +165,7 @@ private struct EmptyTripWidget: View {
             WidgetGhostStack(compact: true)
             Spacer(minLength: 0)
         }
-        .padding(compact ? 14 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -146,6 +185,10 @@ private struct SmallTripWidget: View {
         }()
         let status = dynamicStatusLine(for: snapshot, now: now)
         let items = visibleItems(for: snapshot, now: now)
+        let family = WidgetFamily.systemSmall
+        let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
+        let rowSpacing = WidgetFamilyLayout.rowSpacing(for: family)
+        let maxRows = WidgetFamilyLayout.maxRows(for: family)
         
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 8) {
@@ -161,8 +204,14 @@ private struct SmallTripWidget: View {
                         .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
-                CoverThumb(coverData: coverData, tintHex: snapshot.tintHex, size: 34, radius: 10)
+                CoverThumb(
+                    coverData: coverData,
+                    tintHex: snapshot.tintHex,
+                    size: WidgetFamilyLayout.coverSize(for: family),
+                    radius: 8
+                )
             }
+            .layoutPriority(1)
             
             if items.isEmpty {
                 WidgetEmptyStackCard(
@@ -172,16 +221,25 @@ private struct SmallTripWidget: View {
                     compact: true
                 )
             } else {
-                VStack(spacing: 4) {
-                    ForEach(Array(items.prefix(3))) { item in
-                        SmallActivityRow(item: item)
-                    }
+                ViewThatFits(in: .vertical) {
+                    smallRows(Array(items.prefix(maxRows)), height: rowHeight, spacing: rowSpacing)
+                    smallRows(Array(items.prefix(2)), height: rowHeight, spacing: rowSpacing)
+                    smallRows(Array(items.prefix(1)), height: rowHeight, spacing: rowSpacing)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(deepLink.url)
+    }
+    
+    private func smallRows(_ items: [WidgetTripItem], height: CGFloat, spacing: CGFloat) -> some View {
+        VStack(spacing: spacing) {
+            ForEach(items) { item in
+                SmallActivityRow(item: item)
+                    .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+            }
+        }
     }
 }
 
@@ -191,24 +249,35 @@ private struct MediumTripWidget: View {
     let now: Date
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let items = visibleItems(for: snapshot, now: now)
+        let family = WidgetFamily.systemMedium
+        let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
+        let rowSpacing = WidgetFamilyLayout.rowSpacing(for: family)
+        let maxRows = WidgetFamilyLayout.maxRows(for: family)
+        
+        VStack(alignment: .leading, spacing: 8) {
             Link(destination: WidgetDeepLink.trip(snapshot.tripID).url) {
                 HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(snapshot.tripName)
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .lineLimit(1)
                         Text(dynamicRichStatus(for: snapshot, now: now))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(WidgetPalette.textSecondary)
-                            .lineLimit(2)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    CoverThumb(coverData: coverData, tintHex: snapshot.tintHex, size: 36, radius: 10)
+                    CoverThumb(
+                        coverData: coverData,
+                        tintHex: snapshot.tintHex,
+                        size: WidgetFamilyLayout.coverSize(for: family),
+                        radius: 10
+                    )
                 }
             }
+            .layoutPriority(1)
             
-            let items = visibleItems(for: snapshot, now: now)
             if items.isEmpty {
                 WidgetEmptyStackCard(
                     title: snapshot.emptyDayPrompt,
@@ -217,11 +286,26 @@ private struct MediumTripWidget: View {
                     showsGhost: true
                 )
             } else {
-                WidgetItemStack(items: Array(items.prefix(3)), tripID: snapshot.tripID, dayID: snapshot.dayID)
+                ViewThatFits(in: .vertical) {
+                    WidgetItemStack(
+                        items: Array(items.prefix(maxRows)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: rowSpacing
+                    )
+                    WidgetItemStack(
+                        items: Array(items.prefix(1)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: rowSpacing
+                    )
+                }
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(WidgetDeepLink.trip(snapshot.tripID).url)
     }
 }
@@ -232,10 +316,16 @@ private struct LargeTripWidget: View {
     let now: Date
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let items = visibleItems(for: snapshot, now: now)
+        let family = WidgetFamily.systemLarge
+        let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
+        let rowSpacing = WidgetFamilyLayout.rowSpacing(for: family)
+        let maxRows = WidgetFamilyLayout.maxRows(for: family)
+        
+        VStack(alignment: .leading, spacing: 10) {
             hero
+                .layoutPriority(1)
             
-            let items = visibleItems(for: snapshot, now: now)
             if items.isEmpty {
                 WidgetEmptyStackCard(
                     title: snapshot.emptyDayPrompt,
@@ -244,7 +334,29 @@ private struct LargeTripWidget: View {
                     showsGhost: true
                 )
             } else {
-                WidgetItemStack(items: Array(items.prefix(3)), tripID: snapshot.tripID, dayID: snapshot.dayID)
+                ViewThatFits(in: .vertical) {
+                    WidgetItemStack(
+                        items: Array(items.prefix(maxRows)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: rowSpacing
+                    )
+                    WidgetItemStack(
+                        items: Array(items.prefix(2)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: rowSpacing
+                    )
+                    WidgetItemStack(
+                        items: Array(items.prefix(1)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: rowSpacing
+                    )
+                }
             }
             
             if !snapshot.resolvedFollowingDays.isEmpty {
@@ -259,12 +371,13 @@ private struct LargeTripWidget: View {
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .frame(maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
                 metaRow
+                Spacer(minLength: 0)
             }
         }
-        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(
             (snapshot.dayID.map { WidgetDeepLink.day(trip: snapshot.tripID, day: $0) }
              ?? .trip(snapshot.tripID)).url
@@ -305,7 +418,7 @@ private struct LargeTripWidget: View {
             }
             .padding(14)
         }
-        .frame(maxWidth: .infinity, minHeight: 120, maxHeight: 136)
+        .frame(maxWidth: .infinity, height: 112)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
@@ -373,14 +486,14 @@ private struct SmallActivityRow: View {
     
     var body: some View {
         HStack(spacing: 8) {
-            WidgetAccentIcon(item: item, size: 18)
+            WidgetAccentIcon(item: item, size: 16)
             Text(item.title)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(
             WidgetPalette.elevated,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -417,15 +530,17 @@ private struct WidgetItemStack: View {
     let items: [WidgetTripItem]
     let tripID: UUID
     let dayID: UUID?
+    var compact: Bool = false
+    var rowHeight: CGFloat
+    var spacing: CGFloat
     
     var body: some View {
-        VStack(spacing: -10) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+        VStack(spacing: spacing) {
+            ForEach(items) { item in
                 Link(destination: WidgetDeepLink.item(trip: tripID, item: item.id, day: dayID).url) {
-                    WidgetStackCard(item: item, compact: false)
-                        .offset(y: CGFloat(index) * 1)
+                    WidgetStackCard(item: item, compact: compact)
+                        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
                 }
-                .zIndex(Double(10 - index))
             }
         }
     }
@@ -439,7 +554,7 @@ private struct WidgetStackCard: View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(WidgetPalette.kindColor(item.kind))
-                .frame(width: 3, height: compact ? 22 : 26)
+                .frame(width: 3, height: compact ? 16 : 18)
             Image(systemName: item.kind.systemImage)
                 .font(.system(size: compact ? 12 : 13, weight: .semibold))
                 .foregroundStyle(WidgetPalette.kindColor(item.kind))
@@ -455,7 +570,7 @@ private struct WidgetStackCard: View {
             }
         }
         .padding(.horizontal, compact ? 10 : 12)
-        .padding(.vertical, compact ? 9 : 11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(
             WidgetPalette.elevated,
             in: RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
@@ -541,22 +656,27 @@ private struct CoverThumb: View {
     var radius: CGFloat
     
     var body: some View {
-        Group {
-            if let coverData, let image = UIImage(data: coverData) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                LinearGradient(
-                    colors: [Color(hex: tintHex), Color(hex: tintHex).opacity(0.45)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape
+            .fill(Color.clear)
+            .frame(width: size, height: size)
+            .overlay {
+                Group {
+                    if let coverData, let image = UIImage(data: coverData) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        LinearGradient(
+                            colors: [Color(hex: tintHex), Color(hex: tintHex).opacity(0.45)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    }
+                }
             }
-        }
-        .frame(width: size, height: size)
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .clipped()
+            .clipShape(shape)
     }
 }
 
