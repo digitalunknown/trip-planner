@@ -346,13 +346,14 @@ enum WidgetSnapshotBuilder {
         } else {
             startIndex = min(1, days.count)
         }
-        return days.dropFirst(startIndex).prefix(2).map { next in
-            let first = upcomingItems(on: next, now: next.date, calendar: calendar, limit: 1).first
+        return days.dropFirst(startIndex).prefix(1).map { next in
+            let items = upcomingItems(on: next, now: next.date, calendar: calendar, limit: 4)
             return WidgetDayPeek(
                 id: next.id,
                 label: trip.isDatesSet ? next.displayTitle : "Day \(next.order)",
-                detail: first?.title ?? "Open",
-                itemCount: next.events.count + next.flights.count + next.checklists.count + next.reminders.count
+                detail: items.first?.title ?? "Open",
+                itemCount: next.events.count + next.flights.count + next.checklists.count + next.reminders.count,
+                items: items
             )
         }
     }

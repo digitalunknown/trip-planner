@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Consolidated dark-first palette. Light counterparts are placeholders until the light spec.
+/// Shared by the app and the Home Screen widget extension.
 enum AppColor {
     /// Page / sheet wash. Dark `#0A0A0A`.
     static let page = Color.adaptive(light: 0xF4F5F5, dark: 0x0A0A0A)

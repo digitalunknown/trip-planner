@@ -62,20 +62,19 @@ enum WidgetSnapshotStore {
         }
         
         // Write or clear per-item icons. Also remove any stale icons from previous publishes.
-        let expectedIconNames: Set<String> = Set((envelope.trip?.items ?? []).map { "widget-icon-\($0.id.uuidString).png" })
+        let snapshotItems = envelope.trip.map(allItems(in:)) ?? []
+        let expectedIconNames: Set<String> = Set(snapshotItems.map { "widget-icon-\($0.id.uuidString).png" })
         let iconPrefix = "widget-icon-"
         let iconSuffix = ".png"
         
-        // Write current icons
-        if let trip = envelope.trip {
-            for item in trip.items {
-                let fileName = "widget-icon-\(item.id.uuidString).png"
-                let url = container.appendingPathComponent(fileName)
-                if let png = item.iconPNG, !png.isEmpty {
-                    writeFile(png, to: url)
-                } else {
-                    try? FileManager.default.removeItem(at: url)
-                }
+        // Write current icons (today + next-day rows).
+        for item in snapshotItems {
+            let fileName = "widget-icon-\(item.id.uuidString).png"
+            let url = container.appendingPathComponent(fileName)
+            if let png = item.iconPNG, !png.isEmpty {
+                writeFile(png, to: url)
+            } else {
+                try? FileManager.default.removeItem(at: url)
             }
         }
         
@@ -109,14 +108,13 @@ enum WidgetSnapshotStore {
             guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
             if var envelope = envelope(fromPlistData: data) ?? decodeJSON(data) {
                 if var trip = envelope.trip {
-                    trip.items = trip.items.map { item in
-                        var copy = item
-                        if copy.iconPNG == nil {
-                            copy.iconPNG = try? Data(
-                                contentsOf: container.appendingPathComponent("widget-icon-\(item.id.uuidString).png")
-                            )
+                    trip.items = attachIcons(trip.items, container: container)
+                    if let following = trip.followingDays {
+                        trip.followingDays = following.map { peek in
+                            var copy = peek
+                            copy.items = attachIcons(peek.resolvedItems, container: container)
+                            return copy
                         }
-                        return copy
                     }
                     envelope.trip = trip
                 }
@@ -154,22 +152,7 @@ enum WidgetSnapshotStore {
         ]
         guard let trip = envelope.trip else { return root }
         
-        var items: [[String: Any]] = []
-        for item in trip.items {
-            var row: [String: Any] = [
-                "id": item.id.uuidString,
-                "kind": item.kind.rawValue,
-                "title": item.title
-            ]
-            if let startTime = item.startTime { row["startTime"] = startTime }
-            if let startMinutes = item.startMinutes { row["startMinutes"] = startMinutes }
-            if let icon = item.icon { row["icon"] = icon }
-            if let accentHex = item.accentHex { row["accentHex"] = Int(accentHex) }
-            if let accentForegroundHex = item.accentForegroundHex {
-                row["accentForegroundHex"] = Int(accentForegroundHex)
-            }
-            items.append(row)
-        }
+        let items = trip.items.map(plistItem)
         
         let followingDays = trip.followingDays ?? []
         var tripDict: [String: Any] = [
@@ -191,13 +174,17 @@ enum WidgetSnapshotStore {
         if let dayDate = trip.dayDate { tripDict["dayDate"] = dayDate.timeIntervalSince1970 }
         if let dateSpanText = trip.dateSpanText { tripDict["dateSpanText"] = dateSpanText }
         if !followingDays.isEmpty {
-            tripDict["followingDays"] = followingDays.map { peek in
-                [
+            tripDict["followingDays"] = followingDays.map { peek -> [String: Any] in
+                var row: [String: Any] = [
                     "id": peek.id.uuidString,
                     "label": peek.label,
                     "detail": peek.detail,
                     "itemCount": peek.itemCount
-                ] as [String: Any]
+                ]
+                if !peek.resolvedItems.isEmpty {
+                    row["items"] = peek.resolvedItems.map(plistItem)
+                }
+                return row
             }
         }
         root["trip"] = tripDict
@@ -218,33 +205,19 @@ enum WidgetSnapshotStore {
         guard let tripID = uuid(tripDict["tripID"]),
               let tripName = tripDict["tripName"] as? String else { return nil }
         
-        let itemRows = tripDict["items"] as? [[String: Any]] ?? []
-        let items: [WidgetTripItem] = itemRows.compactMap { row in
-            guard let id = uuid(row["id"]),
-                  let kindRaw = row["kind"] as? String,
-                  let kind = WidgetItemKind(rawValue: kindRaw),
-                  let title = row["title"] as? String else { return nil }
-            return WidgetTripItem(
-                id: id,
-                kind: kind,
-                title: title,
-                startTime: row["startTime"] as? String,
-                startMinutes: intValue(row["startMinutes"]),
-                icon: row["icon"] as? String,
-                accentHex: uint32(row["accentHex"]),
-                accentForegroundHex: uint32(row["accentForegroundHex"])
-            )
-        }
+        let items = (tripDict["items"] as? [[String: Any]] ?? []).compactMap(item(from:))
         
         let following = (tripDict["followingDays"] as? [[String: Any]] ?? []).compactMap { row -> WidgetDayPeek? in
             guard let id = uuid(row["id"]),
                   let label = row["label"] as? String,
                   let detail = row["detail"] as? String else { return nil }
+            let nested = (row["items"] as? [[String: Any]] ?? []).compactMap(item(from:))
             return WidgetDayPeek(
                 id: id,
                 label: label,
                 detail: detail,
-                itemCount: intValue(row["itemCount"]) ?? 0
+                itemCount: intValue(row["itemCount"]) ?? 0,
+                items: nested
             )
         }
         
@@ -307,5 +280,54 @@ enum WidgetSnapshotStore {
             return UInt32(clamped)
         }
         return nil
+    }
+    
+    nonisolated private static func allItems(in trip: WidgetTripSnapshot) -> [WidgetTripItem] {
+        trip.items + trip.resolvedFollowingDays.flatMap(\.resolvedItems)
+    }
+    
+    nonisolated private static func attachIcons(_ items: [WidgetTripItem], container: URL) -> [WidgetTripItem] {
+        items.map { item in
+            var copy = item
+            if copy.iconPNG == nil {
+                copy.iconPNG = try? Data(
+                    contentsOf: container.appendingPathComponent("widget-icon-\(item.id.uuidString).png")
+                )
+            }
+            return copy
+        }
+    }
+    
+    nonisolated private static func plistItem(_ item: WidgetTripItem) -> [String: Any] {
+        var row: [String: Any] = [
+            "id": item.id.uuidString,
+            "kind": item.kind.rawValue,
+            "title": item.title
+        ]
+        if let startTime = item.startTime { row["startTime"] = startTime }
+        if let startMinutes = item.startMinutes { row["startMinutes"] = startMinutes }
+        if let icon = item.icon { row["icon"] = icon }
+        if let accentHex = item.accentHex { row["accentHex"] = Int(accentHex) }
+        if let accentForegroundHex = item.accentForegroundHex {
+            row["accentForegroundHex"] = Int(accentForegroundHex)
+        }
+        return row
+    }
+    
+    nonisolated private static func item(from row: [String: Any]) -> WidgetTripItem? {
+        guard let id = uuid(row["id"]),
+              let kindRaw = row["kind"] as? String,
+              let kind = WidgetItemKind(rawValue: kindRaw),
+              let title = row["title"] as? String else { return nil }
+        return WidgetTripItem(
+            id: id,
+            kind: kind,
+            title: title,
+            startTime: row["startTime"] as? String,
+            startMinutes: intValue(row["startMinutes"]),
+            icon: row["icon"] as? String,
+            accentHex: uint32(row["accentHex"]),
+            accentForegroundHex: uint32(row["accentForegroundHex"])
+        )
     }
 }
