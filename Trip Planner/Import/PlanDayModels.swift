@@ -121,6 +121,20 @@ struct PlanDayItem: Identifiable, Hashable, Codable {
         if titleKey.range(of: #"\d+-day trip"#, options: .regularExpression) != nil { return true }
         return false
     }
+    
+    /// Packing / museum checklist rows for the Plan Trip review.
+    var checklistPreviewLines: [String] {
+        let fromList = checklistItemsText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !fromList.isEmpty { return fromList }
+        guard kind == .checklist else { return [] }
+        return notes
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 }
 
 struct PlanDayDraft: Hashable, Codable {

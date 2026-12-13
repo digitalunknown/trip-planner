@@ -525,7 +525,6 @@ struct MyTripsView: View {
         return TripStacksAISheet(
             mode: .createTrip,
             existingTrips: summaries,
-            onCommitPlaces: commitAIRecommendations,
             onCommitTrip: commitAITrip,
             onCreateManually: {
                 // Wait for the AI sheet to finish dismissing before presenting New Trip.
@@ -535,25 +534,6 @@ struct MyTripsView: View {
             }
         )
         .tint(.primary)
-    }
-    
-    /// Saves picks from a discovery ask in the Plan Trip sheet — no trip is created,
-    /// because the user asked where to go, not for an itinerary.
-    private func commitAIRecommendations(_ items: [PlanDayItem]) {
-        for item in items {
-            let name = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            let place = Place(
-                name: name,
-                location: item.location,
-                note: item.notes,
-                photoData: item.photoData,
-                latitude: item.latitude,
-                longitude: item.longitude,
-                placeType: PlaceType.fromAICategory(item.category)
-            )
-            placeStore.add(place)
-        }
     }
     
     private func applySeedItems(_ items: [PlanDayItem], to days: inout [TripDay]) {

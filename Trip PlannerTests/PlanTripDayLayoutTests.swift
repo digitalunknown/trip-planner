@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Trip_Planner
+@testable import TripStacks
 
 /// Plan Trip review grouping and Plan Day time filling.
 ///
