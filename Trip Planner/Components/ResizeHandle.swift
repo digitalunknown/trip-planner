@@ -12,7 +12,7 @@ struct ResizeHandle: View {
         Capsule(style: .continuous)
             .fill(grabberColor)
             .frame(width: 36, height: 5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .background(AppColor.page)
             .contentShape(Rectangle())
     }

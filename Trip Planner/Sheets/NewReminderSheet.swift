@@ -28,19 +28,6 @@ struct NewReminderSheet: View {
                 AppDetailSurface.page(for: colorScheme)
                     .ignoresSafeArea()
                 
-                LinearGradient(
-                    colors: [
-                        ReminderDetailPalette.cream.opacity(0.28),
-                        ReminderDetailPalette.cream.opacity(0.12),
-                        .clear
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 260)
-                .ignoresSafeArea(edges: [.top, .horizontal])
-                .allowsHitTesting(false)
-                
                 Form {
                     reminderSection
                     daySection
