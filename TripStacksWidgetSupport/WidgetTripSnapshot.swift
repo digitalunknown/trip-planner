@@ -66,6 +66,9 @@ struct WidgetDayPeek: Codable, Equatable, Identifiable, Sendable {
     var label: String
     var detail: String
     var itemCount: Int
+    var items: [WidgetTripItem]? = nil
+    
+    var resolvedItems: [WidgetTripItem] { items ?? [] }
 }
 
 struct WidgetTripSnapshot: Codable, Equatable, Sendable {
@@ -90,6 +93,7 @@ struct WidgetTripSnapshot: Codable, Equatable, Sendable {
     var nextItem: WidgetTripItem? { items.first }
     var resolvedDayNumber: Int { dayNumber ?? 1 }
     var resolvedFollowingDays: [WidgetDayPeek] { followingDays ?? [] }
+    var nextDay: WidgetDayPeek? { resolvedFollowingDays.first }
     
     var isOnboardingSample: Bool { tripID == WidgetKnownTripID.onboardingSample }
     
@@ -98,6 +102,7 @@ struct WidgetTripSnapshot: Codable, Equatable, Sendable {
             UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!,
             UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!,
             UUID(uuidString: "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE")!,
+            UUID(uuidString: "77777777-7777-7777-7777-777777777777")!,
             UUID(uuidString: "99999999-9999-9999-9999-999999999999")!
         ]
         return previewIDs.contains(tripID)
@@ -174,8 +179,17 @@ extension WidgetTripSnapshot {
         dayNumber: 2,
         dateSpanText: "Oct 24 – Oct 27",
         followingDays: [
-            WidgetDayPeek(id: UUID(), label: "Sat, Oct 26", detail: "Alfama walk", itemCount: 3),
-            WidgetDayPeek(id: UUID(), label: "Sun, Oct 27", detail: "Open", itemCount: 0)
+            WidgetDayPeek(
+                id: UUID(),
+                label: "Sat, Oct 26",
+                detail: "Alfama walk",
+                itemCount: 3,
+                items: [
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "Alfama walk", startTime: "10:00 AM", startMinutes: 600, icon: "footprints", accentHex: 0xB2A1FF, accentForegroundHex: 0x1A1033),
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "Pastéis de Belém", startTime: "12:30 PM", startMinutes: 750, icon: "utensils", accentHex: 0xFED130, accentForegroundHex: 0x450700),
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "LX Factory", startTime: "4:00 PM", startMinutes: 960, icon: "camera", accentHex: 0xFF7701, accentForegroundHex: 0x4F0400)
+                ]
+            )
         ]
     )
     
@@ -200,8 +214,16 @@ extension WidgetTripSnapshot {
         dayNumber: 1,
         dateSpanText: "Nov 12 – Nov 16",
         followingDays: [
-            WidgetDayPeek(id: UUID(), label: "Wed, Nov 13", detail: "Meiji Jingu", itemCount: 2),
-            WidgetDayPeek(id: UUID(), label: "Thu, Nov 14", detail: "Open", itemCount: 0)
+            WidgetDayPeek(
+                id: UUID(),
+                label: "Wed, Nov 13",
+                detail: "Meiji Jingu",
+                itemCount: 2,
+                items: [
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "Meiji Jingu", startTime: "9:00 AM", startMinutes: 540, icon: "leaf", accentHex: 0xCDF545, accentForegroundHex: 0x025541),
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "Harajuku lunch", startTime: "12:00 PM", startMinutes: 720, icon: "utensils", accentHex: 0xFF7701, accentForegroundHex: 0x4F0400)
+                ]
+            )
         ]
     )
     
@@ -230,6 +252,30 @@ extension WidgetTripSnapshot {
         ]
     )
     
+    /// Upcoming trip on its last scheduled day — medium widget should use one full-width column.
+    static let previewLastDay = WidgetTripSnapshot(
+        tripID: UUID(uuidString: "77777777-7777-7777-7777-777777777777")!,
+        tripName: "Christmas in Laguna Beach",
+        destination: "Laguna Beach",
+        coverFileName: nil,
+        tintHex: 0xFF8B00,
+        dateMode: .dated,
+        selection: .upcoming,
+        statusLine: "in 11 days",
+        dayID: UUID(uuidString: "66666666-6666-6666-6666-666666666666")!,
+        dayLabel: "Sat, Dec 26",
+        dayDate: Date().addingTimeInterval(13 * 86400),
+        items: [
+            WidgetTripItem(id: UUID(), kind: .activity, title: "Heisler Park Scenic Walk", startTime: "10:00 AM", startMinutes: 600, icon: "footprints", accentHex: 0xB2A1FF, accentForegroundHex: 0x1A1033),
+            WidgetTripItem(id: UUID(), kind: .activity, title: "The Deck on Laguna Beach", startTime: "6:00 PM", startMinutes: 1080, icon: "utensils", accentHex: 0xFF7701, accentForegroundHex: 0x4F0400)
+        ],
+        ideaCount: 2,
+        lastUpdated: Date(),
+        dayNumber: 3,
+        dateSpanText: "Dec 24 – Dec 26",
+        followingDays: []
+    )
+    
     static let previewEmptyDay = WidgetTripSnapshot(
         tripID: UUID(uuidString: "99999999-9999-9999-9999-999999999999")!,
         tripName: "Design Summit",
@@ -248,8 +294,16 @@ extension WidgetTripSnapshot {
         dayNumber: 1,
         dateSpanText: "Oct 5 – Oct 7",
         followingDays: [
-            WidgetDayPeek(id: UUID(), label: "Tue, Oct 6", detail: "Workshops", itemCount: 2),
-            WidgetDayPeek(id: UUID(), label: "Wed, Oct 7", detail: "Open", itemCount: 0)
+            WidgetDayPeek(
+                id: UUID(),
+                label: "Tue, Oct 6",
+                detail: "Workshops",
+                itemCount: 2,
+                items: [
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "Workshops", startTime: "9:30 AM", startMinutes: 570, icon: "camera", accentHex: 0xB2A1FF, accentForegroundHex: 0x1A1033),
+                    WidgetTripItem(id: UUID(), kind: .activity, title: "Team dinner", startTime: "7:00 PM", startMinutes: 1140, icon: "utensils", accentHex: 0xFF7701, accentForegroundHex: 0x4F0400)
+                ]
+            )
         ]
     )
 }

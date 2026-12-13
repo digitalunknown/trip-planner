@@ -92,7 +92,7 @@ struct TripStacksWidget: Widget {
                 // Page fill is edge-to-edge; do not disable content margins or the header
                 // and cover thumb sit in the rounded chrome and get clipped.
                 .containerBackground(for: .widget) {
-                    WidgetPalette.page
+                    AppColor.page
                 }
         }
         .configurationDisplayName("TripStacks")
@@ -142,6 +142,18 @@ struct TripStacksWidgetBundle: WidgetBundle {
     TripStacksWidget()
 } timeline: {
     TripStacksWidgetEntry(date: .now, snapshot: .previewUnscheduled, coverData: nil)
+}
+
+#Preview("Medium two days", as: .systemMedium) {
+    TripStacksWidget()
+} timeline: {
+    TripStacksWidgetEntry(date: .now, snapshot: .previewUpcoming, coverData: nil)
+}
+
+#Preview("Medium last day", as: .systemMedium) {
+    TripStacksWidget()
+} timeline: {
+    TripStacksWidgetEntry(date: .now, snapshot: .previewLastDay, coverData: nil)
 }
 
 #Preview("Large upcoming empty", as: .systemLarge) {

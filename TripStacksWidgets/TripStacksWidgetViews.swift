@@ -18,7 +18,7 @@ private func dynamicStatusLine(for snapshot: WidgetTripSnapshot, now: Date) -> S
     case .inProgress:
         let order = snapshot.resolvedDayNumber
         if let dayDate = snapshot.dayDate {
-            if calendar.isDateInToday(dayDate) { return "Today · Day \(order)" }
+            if calendar.isDateInToday(dayDate) { return "Today" }
             if calendar.isDateInTomorrow(dayDate) { return "Tomorrow" }
         }
         return "Day \(order)"
@@ -26,29 +26,24 @@ private func dynamicStatusLine(for snapshot: WidgetTripSnapshot, now: Date) -> S
 }
 
 private func dynamicRichStatus(for snapshot: WidgetTripSnapshot, now: Date) -> String {
-    let status = dynamicStatusLine(for: snapshot, now: now)
+    let countdown = dynamicStatusLine(for: snapshot, now: now)
     let dayPart = "Day \(snapshot.resolvedDayNumber)"
     switch snapshot.selection {
     case .upcoming:
-        return [dayPart, snapshot.dayLabel, status]
+        return [dayPart, snapshot.dayLabel, countdown]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
     case .inProgress:
-        if status.localizedCaseInsensitiveContains("day") {
-            if !snapshot.dayLabel.isEmpty, !status.localizedCaseInsensitiveContains(snapshot.dayLabel) {
-                return "\(status) · \(snapshot.dayLabel)"
-            }
-            return status
-        }
-        return [status, dayPart, snapshot.dayLabel]
+        return [countdown == "Today" || countdown == "Tomorrow" ? countdown : nil, dayPart, snapshot.dayLabel]
+            .compactMap { $0 }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
     case .unscheduled:
-        return [dayPart, status].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [dayPart, countdown].filter { !$0.isEmpty }.joined(separator: " · ")
     case .past:
-        return [snapshot.dayLabel, status].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [snapshot.dayLabel, countdown].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
@@ -66,63 +61,48 @@ private func visibleItems(for snapshot: WidgetTripSnapshot, now: Date) -> [Widge
     return filtered.isEmpty ? snapshot.items : filtered
 }
 
-enum WidgetPalette {
-    static let page = Color(red: 10 / 255, green: 10 / 255, blue: 10 / 255)
-    static let card = Color(red: 23 / 255, green: 23 / 255, blue: 23 / 255)
-    static let elevated = Color(red: 38 / 255, green: 38 / 255, blue: 38 / 255)
-    static let textStrong = Color(red: 244 / 255, green: 245 / 255, blue: 245 / 255)
-    static let textSecondary = Color(red: 186 / 255, green: 186 / 255, blue: 186 / 255)
-    static let textWeak = Color(red: 138 / 255, green: 138 / 255, blue: 138 / 255)
-    static let accent = Color(red: 1, green: 139 / 255, blue: 0)
-    static let purple = Color(red: 178 / 255, green: 161 / 255, blue: 1)
-    static let mint = Color(red: 126 / 255, green: 224 / 255, blue: 176 / 255)
-    static let yellow = Color(red: 254 / 255, green: 209 / 255, blue: 48 / 255)
-    
-    static func kindColor(_ kind: WidgetItemKind) -> Color {
-        switch kind {
-        case .flight: return accent
-        case .activity: return purple
-        case .hotel: return purple
-        case .checklist: return mint
-        case .reminder: return yellow
-        }
+private func columnDayLabel(dayNumber: Int?, dayLabel: String) -> String {
+    let trimmed = dayLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let dayNumber, !trimmed.isEmpty {
+        if trimmed.localizedCaseInsensitiveContains("day") { return trimmed }
+        return "Day \(dayNumber) · \(trimmed)"
     }
+    if !trimmed.isEmpty { return trimmed }
+    if let dayNumber { return "Day \(dayNumber)" }
+    return ""
 }
 
-/// Vertical budget for Home Screen families. Medium is as short as small (~155pt),
-/// so it cannot show a header plus three full-height stack cards.
+/// Shared type / spacing so small, medium, and large feel like one widget.
 private enum WidgetFamilyLayout {
-    static func maxRows(for family: WidgetFamily) -> Int {
+    static let rowCorner: CGFloat = 10
+    static let rowTitleSize: CGFloat = 13
+    static let rowTimeSize: CGFloat = 11
+    static let dayLabelSize: CGFloat = 11
+    static let moreSize: CGFloat = 11
+    
+    static func tripNameSize(for family: WidgetFamily) -> CGFloat {
         switch family {
-        case .systemSmall: return 3
-        case .systemMedium: return 2
-        case .systemLarge: return 3
-        default: return 2
+        case .systemSmall: return 14
+        case .systemLarge: return 20
+        default: return 16
         }
     }
     
     static func rowHeight(for family: WidgetFamily) -> CGFloat {
         switch family {
         case .systemSmall: return 26
-        case .systemMedium: return 32
-        case .systemLarge: return 36
-        default: return 32
+        case .systemMedium: return 28
+        default: return 30
         }
     }
     
-    static func rowSpacing(for family: WidgetFamily) -> CGFloat {
-        switch family {
-        case .systemLarge: return 6
-        default: return 4
-        }
-    }
+    static func rowSpacing(for family: WidgetFamily) -> CGFloat { 4 }
     
-    static func coverSize(for family: WidgetFamily) -> CGFloat {
+    static func maxRows(for family: WidgetFamily) -> Int {
         switch family {
-        case .systemSmall: return 28
-        case .systemMedium: return 32
-        case .systemLarge: return 36
-        default: return 32
+        case .systemSmall: return 3
+        case .systemMedium: return 2
+        default: return 3
         }
     }
 }
@@ -136,17 +116,17 @@ struct TripStacksWidgetView: View {
             if let snapshot = entry.snapshot {
                 switch family {
                 case .systemSmall:
-                    SmallTripWidget(snapshot: snapshot, coverData: entry.coverData, now: entry.date)
+                    SmallTripWidget(snapshot: snapshot, now: entry.date)
                 case .systemLarge:
                     LargeTripWidget(snapshot: snapshot, coverData: entry.coverData, now: entry.date)
                 default:
-                    MediumTripWidget(snapshot: snapshot, coverData: entry.coverData, now: entry.date)
+                    MediumTripWidget(snapshot: snapshot, now: entry.date)
                 }
             } else {
                 EmptyTripWidget(compact: family == .systemSmall)
             }
         }
-        .foregroundStyle(WidgetPalette.textStrong)
+        .foregroundStyle(AppColor.textStrong)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -155,27 +135,66 @@ private struct EmptyTripWidget: View {
     var compact: Bool
     
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
             Text("TripStacks")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(WidgetPalette.accent)
+                .foregroundStyle(AppColor.accent)
             Text("Open TripStacks to see your trip")
                 .font(.system(size: compact ? 15 : 17, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
-            WidgetGhostStack(compact: true)
+            RoundedRectangle(cornerRadius: WidgetFamilyLayout.rowCorner, style: .continuous)
+                .fill(AppColor.boardFill)
+                .frame(height: 28)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
+// MARK: - Header (shared)
+
+private struct WidgetTripHeader: View {
+    let snapshot: WidgetTripSnapshot
+    let now: Date
+    var nameSize: CGFloat
+    /// When true, countdown sits on the trailing edge and the date subtitle is omitted
+    /// (medium columns already show the date).
+    var trailingCountdown: Bool
+    
+    var body: some View {
+        let countdown = dynamicStatusLine(for: snapshot, now: now)
+        let subtitle = dynamicRichStatus(for: snapshot, now: now)
+        
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(snapshot.tripName)
+                    .font(.system(size: nameSize, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if trailingCountdown, !countdown.isEmpty {
+                    Text(countdown)
+                        .font(.system(size: WidgetFamilyLayout.dayLabelSize, weight: .medium))
+                        .foregroundStyle(AppColor.textWeak)
+                        .lineLimit(1)
+                }
+            }
+            if !trailingCountdown, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(size: WidgetFamilyLayout.dayLabelSize, weight: .medium))
+                    .foregroundStyle(AppColor.textWeak)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: - Families
+
 private struct SmallTripWidget: View {
     let snapshot: WidgetTripSnapshot
-    let coverData: Data?
     let now: Date
     
     var body: some View {
-        // In small, Links are ignored — route via widgetURL. For empty days, send Plan Day.
         let deepLink: WidgetDeepLink = {
             if snapshot.items.isEmpty {
                 return .planDay(trip: snapshot.tripID, day: snapshot.dayID)
@@ -183,125 +202,115 @@ private struct SmallTripWidget: View {
             return snapshot.dayID.map { WidgetDeepLink.day(trip: snapshot.tripID, day: $0) }
                 ?? .trip(snapshot.tripID)
         }()
-        let status = dynamicStatusLine(for: snapshot, now: now)
         let items = visibleItems(for: snapshot, now: now)
         let family = WidgetFamily.systemSmall
         let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
-        let rowSpacing = WidgetFamilyLayout.rowSpacing(for: family)
+        let spacing = WidgetFamilyLayout.rowSpacing(for: family)
         let maxRows = WidgetFamilyLayout.maxRows(for: family)
         
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(snapshot.tripName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(WidgetPalette.textSecondary)
-                        .lineLimit(1)
-                    Text(status)
-                        .font(.system(size: items.isEmpty ? 20 : 13, weight: .semibold))
-                        .foregroundStyle(items.isEmpty ? WidgetPalette.textStrong : WidgetPalette.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: 0)
-                CoverThumb(
-                    coverData: coverData,
-                    tintHex: snapshot.tintHex,
-                    size: WidgetFamilyLayout.coverSize(for: family),
-                    radius: 8
-                )
-            }
+            WidgetTripHeader(
+                snapshot: snapshot,
+                now: now,
+                nameSize: WidgetFamilyLayout.tripNameSize(for: family),
+                trailingCountdown: false
+            )
             .layoutPriority(1)
             
             if items.isEmpty {
-                WidgetEmptyStackCard(
-                    title: snapshot.emptyDayPrompt,
-                    planTitle: "Plan",
-                    planURL: nil, // ignored in small — widgetURL handles it
-                    compact: true
-                )
+                WidgetEmptyDayLabel(text: snapshot.emptyDayPrompt)
             } else {
                 ViewThatFits(in: .vertical) {
-                    smallRows(Array(items.prefix(maxRows)), height: rowHeight, spacing: rowSpacing)
-                    smallRows(Array(items.prefix(2)), height: rowHeight, spacing: rowSpacing)
-                    smallRows(Array(items.prefix(1)), height: rowHeight, spacing: rowSpacing)
+                    WidgetActivityList(
+                        items: Array(items.prefix(maxRows)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: spacing,
+                        usesLinks: false
+                    )
+                    WidgetActivityList(
+                        items: Array(items.prefix(2)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: spacing,
+                        usesLinks: false
+                    )
+                    WidgetActivityList(
+                        items: Array(items.prefix(1)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: spacing,
+                        usesLinks: false
+                    )
                 }
+                WidgetMoreLabel(shown: min(items.count, maxRows), total: items.count)
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(deepLink.url)
     }
-    
-    private func smallRows(_ items: [WidgetTripItem], height: CGFloat, spacing: CGFloat) -> some View {
-        VStack(spacing: spacing) {
-            ForEach(items) { item in
-                SmallActivityRow(item: item)
-                    .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            }
-        }
-    }
 }
 
 private struct MediumTripWidget: View {
     let snapshot: WidgetTripSnapshot
-    let coverData: Data?
     let now: Date
     
     var body: some View {
-        let items = visibleItems(for: snapshot, now: now)
+        let currentItems = visibleItems(for: snapshot, now: now)
+        let next = snapshot.nextDay
         let family = WidgetFamily.systemMedium
         let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
-        let rowSpacing = WidgetFamilyLayout.rowSpacing(for: family)
-        let maxRows = WidgetFamilyLayout.maxRows(for: family)
         
         VStack(alignment: .leading, spacing: 8) {
             Link(destination: WidgetDeepLink.trip(snapshot.tripID).url) {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(snapshot.tripName)
-                            .font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1)
-                        Text(dynamicRichStatus(for: snapshot, now: now))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(WidgetPalette.textSecondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    CoverThumb(
-                        coverData: coverData,
-                        tintHex: snapshot.tintHex,
-                        size: WidgetFamilyLayout.coverSize(for: family),
-                        radius: 10
-                    )
-                }
+                WidgetTripHeader(
+                    snapshot: snapshot,
+                    now: now,
+                    nameSize: WidgetFamilyLayout.tripNameSize(for: family),
+                    trailingCountdown: true
+                )
             }
             .layoutPriority(1)
             
-            if items.isEmpty {
-                WidgetEmptyStackCard(
-                    title: snapshot.emptyDayPrompt,
-                    planTitle: "Plan this day",
-                    planURL: WidgetDeepLink.planDay(trip: snapshot.tripID, day: snapshot.dayID).url,
-                    showsGhost: true
-                )
-            } else {
-                ViewThatFits(in: .vertical) {
-                    WidgetItemStack(
-                        items: Array(items.prefix(maxRows)),
+            if let next {
+                HStack(alignment: .top, spacing: 8) {
+                    WidgetDayColumn(
                         tripID: snapshot.tripID,
                         dayID: snapshot.dayID,
-                        rowHeight: rowHeight,
-                        spacing: rowSpacing
+                        label: columnDayLabel(dayNumber: snapshot.dayNumber, dayLabel: snapshot.dayLabel),
+                        items: currentItems,
+                        totalCount: currentItems.count,
+                        emptyPrompt: snapshot.emptyDayPrompt,
+                        rowHeight: rowHeight
                     )
-                    WidgetItemStack(
-                        items: Array(items.prefix(1)),
+                    Rectangle()
+                        .fill(AppColor.boardChrome)
+                        .frame(width: 1)
+                        .padding(.vertical, 2)
+                    WidgetDayColumn(
                         tripID: snapshot.tripID,
-                        dayID: snapshot.dayID,
-                        rowHeight: rowHeight,
-                        spacing: rowSpacing
+                        dayID: next.id,
+                        label: next.label,
+                        items: next.resolvedItems,
+                        totalCount: max(next.itemCount, next.resolvedItems.count),
+                        emptyPrompt: "Nothing planned",
+                        rowHeight: rowHeight
                     )
                 }
+            } else {
+                WidgetDayColumn(
+                    tripID: snapshot.tripID,
+                    dayID: snapshot.dayID,
+                    label: columnDayLabel(dayNumber: snapshot.dayNumber, dayLabel: snapshot.dayLabel),
+                    items: currentItems,
+                    totalCount: currentItems.count,
+                    emptyPrompt: snapshot.emptyDayPrompt,
+                    rowHeight: rowHeight
+                )
             }
             Spacer(minLength: 0)
         }
@@ -317,65 +326,71 @@ private struct LargeTripWidget: View {
     
     var body: some View {
         let items = visibleItems(for: snapshot, now: now)
+        let next = snapshot.nextDay
         let family = WidgetFamily.systemLarge
         let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
-        let rowSpacing = WidgetFamilyLayout.rowSpacing(for: family)
+        let spacing = WidgetFamilyLayout.rowSpacing(for: family)
         let maxRows = WidgetFamilyLayout.maxRows(for: family)
         
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             hero
                 .layoutPriority(1)
             
             if items.isEmpty {
-                WidgetEmptyStackCard(
-                    title: snapshot.emptyDayPrompt,
-                    planTitle: "Plan this day",
-                    planURL: WidgetDeepLink.planDay(trip: snapshot.tripID, day: snapshot.dayID).url,
-                    showsGhost: true
-                )
+                WidgetEmptyDayLabel(text: snapshot.emptyDayPrompt)
             } else {
                 ViewThatFits(in: .vertical) {
-                    WidgetItemStack(
+                    WidgetActivityList(
                         items: Array(items.prefix(maxRows)),
                         tripID: snapshot.tripID,
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
-                        spacing: rowSpacing
+                        spacing: spacing
                     )
-                    WidgetItemStack(
+                    WidgetActivityList(
                         items: Array(items.prefix(2)),
                         tripID: snapshot.tripID,
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
-                        spacing: rowSpacing
-                    )
-                    WidgetItemStack(
-                        items: Array(items.prefix(1)),
-                        tripID: snapshot.tripID,
-                        dayID: snapshot.dayID,
-                        rowHeight: rowHeight,
-                        spacing: rowSpacing
+                        spacing: spacing
                     )
                 }
+                WidgetMoreLabel(shown: min(items.count, maxRows), total: items.count)
             }
             
-            if !snapshot.resolvedFollowingDays.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Coming up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WidgetPalette.textSecondary)
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(snapshot.resolvedFollowingDays) { peek in
-                            dayPeek(peek)
+            if let next {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(next.label)
+                        .font(.system(size: WidgetFamilyLayout.dayLabelSize, weight: .semibold))
+                        .foregroundStyle(AppColor.textWeak)
+                        .lineLimit(1)
+                    if next.resolvedItems.isEmpty {
+                        WidgetEmptyDayLabel(text: "Nothing planned")
+                    } else {
+                        ViewThatFits(in: .vertical) {
+                            WidgetActivityList(
+                                items: Array(next.resolvedItems.prefix(3)),
+                                tripID: snapshot.tripID,
+                                dayID: next.id,
+                                rowHeight: WidgetFamilyLayout.rowHeight(for: .systemMedium),
+                                spacing: spacing
+                            )
+                            WidgetActivityList(
+                                items: Array(next.resolvedItems.prefix(2)),
+                                tripID: snapshot.tripID,
+                                dayID: next.id,
+                                rowHeight: WidgetFamilyLayout.rowHeight(for: .systemMedium),
+                                spacing: spacing
+                            )
                         }
+                        WidgetMoreLabel(
+                            shown: min(next.resolvedItems.count, 3),
+                            total: max(next.itemCount, next.resolvedItems.count)
+                        )
                     }
-                    .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            } else {
-                metaRow
-                Spacer(minLength: 0)
             }
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(
@@ -393,7 +408,7 @@ private struct LargeTripWidget: View {
                         .scaledToFill()
                 } else {
                     LinearGradient(
-                        colors: [Color(hex: snapshot.tintHex).opacity(0.55), WidgetPalette.page],
+                        colors: [Color(hex: snapshot.tintHex).opacity(0.55), AppColor.page],
                         startPoint: .topTrailing,
                         endPoint: .bottomLeading
                     )
@@ -401,107 +416,130 @@ private struct LargeTripWidget: View {
             }
             .overlay {
                 LinearGradient(
-                    colors: [.clear, WidgetPalette.page.opacity(0.88)],
+                    colors: [.clear, AppColor.page.opacity(0.88)],
                     startPoint: .center,
                     endPoint: .bottom
                 )
             }
             
-            VStack(alignment: .leading, spacing: 3) {
-                Text(snapshot.tripName)
-                    .font(.system(size: 20, weight: .semibold))
-                    .lineLimit(1)
-                Text(dynamicRichStatus(for: snapshot, now: now))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(WidgetPalette.textSecondary)
-                    .lineLimit(2)
-            }
+            WidgetTripHeader(
+                snapshot: snapshot,
+                now: now,
+                nameSize: WidgetFamilyLayout.tripNameSize(for: .systemLarge),
+                trailingCountdown: false
+            )
             .padding(14)
         }
-        .frame(maxWidth: .infinity, height: 112)
+        .frame(maxWidth: .infinity, height: 108)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
+}
+
+// MARK: - Shared rows
+
+private struct WidgetDayColumn: View {
+    let tripID: UUID
+    let dayID: UUID?
+    let label: String
+    let items: [WidgetTripItem]
+    let totalCount: Int
+    let emptyPrompt: String
+    var rowHeight: CGFloat
+    var maxRows: Int = 2
     
-    private func dayPeek(_ peek: WidgetDayPeek) -> some View {
-        Link(destination: WidgetDeepLink.day(trip: snapshot.tripID, day: peek.id).url) {
-            ZStack(alignment: .top) {
-                WidgetGhostStack(compact: true)
-                    .padding(.top, 16)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(peek.label)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WidgetPalette.textSecondary)
+    var body: some View {
+        let shown = Array(items.prefix(maxRows))
+        let dayURL = (dayID.map { WidgetDeepLink.day(trip: tripID, day: $0) } ?? .trip(tripID)).url
+        VStack(alignment: .leading, spacing: 4) {
+            if !label.isEmpty {
+                Link(destination: dayURL) {
+                    Text(label)
+                        .font(.system(size: WidgetFamilyLayout.dayLabelSize, weight: .semibold))
+                        .foregroundStyle(AppColor.textWeak)
                         .lineLimit(1)
-                    Text(peek.detail)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                    if peek.itemCount > 0 {
-                        Text(peek.itemCount == 1 ? "1 on the stack" : "\(peek.itemCount) on the stack")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(WidgetPalette.textSecondary)
-                            .lineLimit(1)
-                    }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(
-                    WidgetPalette.elevated,
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            }
+            if shown.isEmpty {
+                Link(destination: dayURL) {
+                    WidgetEmptyDayLabel(text: emptyPrompt)
+                }
+            } else {
+                WidgetActivityList(
+                    items: shown,
+                    tripID: tripID,
+                    dayID: dayID,
+                    rowHeight: rowHeight,
+                    spacing: WidgetFamilyLayout.rowSpacing(for: .systemMedium)
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-                }
+                WidgetMoreLabel(shown: shown.count, total: max(totalCount, items.count))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-    }
-    
-    private var metaRow: some View {
-        HStack(spacing: 8) {
-            metaChip(snapshot.dateSpanText ?? snapshot.dayLabel)
-            if snapshot.ideaCount > 0 {
-                metaChip(snapshot.ideaCount == 1 ? "1 idea" : "\(snapshot.ideaCount) ideas")
-            }
-            if !snapshot.destination.isEmpty {
-                metaChip(snapshot.destination)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-    
-    private func metaChip(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(WidgetPalette.textSecondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(WidgetPalette.elevated, in: Capsule(style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
-private struct SmallActivityRow: View {
+private struct WidgetActivityList: View {
+    let items: [WidgetTripItem]
+    let tripID: UUID
+    let dayID: UUID?
+    var rowHeight: CGFloat
+    var spacing: CGFloat
+    var usesLinks: Bool = true
+    
+    var body: some View {
+        VStack(spacing: spacing) {
+            ForEach(items) { item in
+                if usesLinks {
+                    Link(destination: WidgetDeepLink.item(trip: tripID, item: item.id, day: dayID).url) {
+                        WidgetActivityRow(item: item)
+                            .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+                    }
+                } else {
+                    WidgetActivityRow(item: item)
+                        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+                }
+            }
+        }
+    }
+}
+
+private struct WidgetActivityRow: View {
     let item: WidgetTripItem
     
     var body: some View {
         HStack(spacing: 8) {
-            WidgetAccentIcon(item: item, size: 16)
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(accentColor)
+                .frame(width: 3, height: 16)
+            WidgetCategoryIcon(item: item, size: 16)
             Text(item.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: WidgetFamilyLayout.rowTitleSize, weight: .semibold))
+                .foregroundStyle(AppColor.textStrong)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            if let time = item.startTime, !time.isEmpty {
+                Text(time)
+                    .font(.system(size: WidgetFamilyLayout.rowTimeSize, weight: .medium))
+                    .foregroundStyle(AppColor.textWeak)
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(
-            WidgetPalette.elevated,
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            AppColor.boardFill,
+            in: RoundedRectangle(cornerRadius: WidgetFamilyLayout.rowCorner, style: .continuous)
         )
+    }
+    
+    private var accentColor: Color {
+        item.accentHex.map(Color.init(hex:)) ?? AppColor.accent
     }
 }
 
-private struct WidgetAccentIcon: View {
+private struct WidgetCategoryIcon: View {
     let item: WidgetTripItem
     var size: CGFloat
     
@@ -511,181 +549,62 @@ private struct WidgetAccentIcon: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         } else {
-            let background = item.accentHex.map(Color.init(hex:)) ?? WidgetPalette.kindColor(item.kind)
-            let foreground = item.accentForegroundHex.map(Color.init(hex:)) ?? WidgetPalette.page
+            let background = item.accentHex.map(Color.init(hex:)) ?? AppColor.accent
+            let foreground = item.accentForegroundHex.map(Color.init(hex:)) ?? AppColor.page
             ZStack {
                 RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
                     .fill(background)
-                Image(systemName: item.kind.systemImage)
+                Image(systemName: fallbackSystemImage)
                     .font(.system(size: size * 0.5, weight: .semibold))
                     .foregroundStyle(foreground)
             }
             .frame(width: size, height: size)
         }
     }
-}
-
-private struct WidgetItemStack: View {
-    let items: [WidgetTripItem]
-    let tripID: UUID
-    let dayID: UUID?
-    var compact: Bool = false
-    var rowHeight: CGFloat
-    var spacing: CGFloat
     
-    var body: some View {
-        VStack(spacing: spacing) {
-            ForEach(items) { item in
-                Link(destination: WidgetDeepLink.item(trip: tripID, item: item.id, day: dayID).url) {
-                    WidgetStackCard(item: item, compact: compact)
-                        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
-                }
-            }
+    private var fallbackSystemImage: String {
+        let raw = item.resolvedIcon
+        if raw.contains(".") { return raw }
+        switch raw.lowercased() {
+        case "utensils", "fork.knife": return "fork.knife"
+        case "camera": return "camera"
+        case "plane", "airplane": return "airplane"
+        case "bed-double", "bed.double", "bed.double.fill": return "bed.double.fill"
+        case "footprints": return "figure.walk"
+        case "leaf": return "leaf.fill"
+        case "list-checks": return "checklist"
+        case "pin": return "mappin"
+        case "coffee": return "cup.and.saucer.fill"
+        default: return item.kind.systemImage
         }
     }
 }
 
-private struct WidgetStackCard: View {
-    let item: WidgetTripItem
-    var compact: Bool
+private struct WidgetMoreLabel: View {
+    let shown: Int
+    let total: Int
     
+    @ViewBuilder
     var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(WidgetPalette.kindColor(item.kind))
-                .frame(width: 3, height: compact ? 16 : 18)
-            Image(systemName: item.kind.systemImage)
-                .font(.system(size: compact ? 12 : 13, weight: .semibold))
-                .foregroundStyle(WidgetPalette.kindColor(item.kind))
-                .frame(width: 16)
-            Text(item.title)
-                .font(.system(size: compact ? 13 : 15, weight: .semibold))
+        if total > shown {
+            Text("+\(total - shown) more")
+                .font(.system(size: WidgetFamilyLayout.moreSize, weight: .medium))
+                .foregroundStyle(AppColor.textWeak)
                 .lineLimit(1)
-            Spacer(minLength: 0)
-            if let time = item.startTime, !time.isEmpty {
-                Text(time)
-                    .font(.system(size: compact ? 11 : 12, weight: .medium))
-                    .foregroundStyle(WidgetPalette.textSecondary)
-            }
-        }
-        .padding(.horizontal, compact ? 10 : 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(
-            WidgetPalette.elevated,
-            in: RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
         }
     }
 }
 
-private struct WidgetEmptyStackCard: View {
-    let title: String
-    let planTitle: String
-    var planURL: URL? = nil
-    var compact: Bool = false
-    var showsGhost: Bool = false
+private struct WidgetEmptyDayLabel: View {
+    let text: String
     
     var body: some View {
-        let card = HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(WidgetPalette.accent.opacity(0.85))
-                .frame(width: 3, height: compact ? 22 : 26)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: compact ? 13 : 15, weight: .semibold))
-                    .lineLimit(1)
-                if let planURL {
-                    Link(planTitle, destination: planURL)
-                        .font(.system(size: compact ? 12 : 13, weight: .semibold))
-                        .foregroundStyle(WidgetPalette.accent)
-                } else {
-                    Text(planTitle)
-                        .font(.system(size: compact ? 12 : 13, weight: .semibold))
-                        .foregroundStyle(WidgetPalette.accent)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, compact ? 10 : 12)
-        .padding(.vertical, compact ? 9 : 11)
-        .background(
-            WidgetPalette.elevated,
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-        }
-        
-        if showsGhost {
-            ZStack(alignment: .top) {
-                WidgetGhostStack(compact: false)
-                    .padding(.top, 18)
-                card
-            }
-        } else {
-            card
-        }
-    }
-}
-
-private struct WidgetGhostStack: View {
-    var compact: Bool
-    
-    var body: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(WidgetPalette.card)
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
-            }
-            .frame(height: compact ? 28 : 36)
-            .scaleEffect(x: 0.96, y: 1, anchor: .center)
-            .opacity(0.7)
-    }
-}
-
-private struct CoverThumb: View {
-    let coverData: Data?
-    let tintHex: UInt32
-    var size: CGFloat
-    var radius: CGFloat
-    
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        shape
-            .fill(Color.clear)
-            .frame(width: size, height: size)
-            .overlay {
-                Group {
-                    if let coverData, let image = UIImage(data: coverData) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        LinearGradient(
-                            colors: [Color(hex: tintHex), Color(hex: tintHex).opacity(0.45)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    }
-                }
-            }
-            .clipped()
-            .clipShape(shape)
-    }
-}
-
-private extension Color {
-    init(hex: UInt32) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255
-        )
+        Text(text)
+            .font(.system(size: WidgetFamilyLayout.rowTitleSize, weight: .medium))
+            .foregroundStyle(AppColor.textWeak)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
