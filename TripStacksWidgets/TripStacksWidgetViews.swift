@@ -82,7 +82,9 @@ private enum WidgetFamilyLayout {
     
     static func tripNameSize(for family: WidgetFamily) -> CGFloat {
         switch family {
-        case .systemSmall: return 14
+        // 13pt keeps two-line wrap readable without crowding the 11pt date span;
+        // still matches row title weight hierarchy via position (medium/large unchanged).
+        case .systemSmall: return 13
         case .systemLarge: return 20
         default: return 16
         }
