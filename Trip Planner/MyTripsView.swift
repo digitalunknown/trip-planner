@@ -1044,17 +1044,7 @@ struct EditTripView: View {
             Form {
                 Group {
                 Section {
-                    HStack {
-                        TextField("Trip name", text: $name)
-                        if !name.isEmpty {
-                            Button {
-                                name = ""
-                            } label: {
-                                AppIcon(lucide: "circle-x", size: AppLucide.fieldSize, color: AppColor.textWeak)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    TripNameFieldRow(name: $name, showsIcon: false)
                     LocationSearchField(
                         text: $destination,
                         latitude: $latitude,
@@ -1071,9 +1061,11 @@ struct EditTripView: View {
                     .tint(appAccentColor)
                     
                     if isDatesSet {
-                        HStack {
-                            Label("Start date", appIcon: "calendar")
-                            Spacer(minLength: AppSpacing.xs)
+                        AccessibleLabelValueRow(
+                            title: "Start date",
+                            systemImage: "calendar",
+                            spacerMinLength: AppSpacing.xs
+                        ) {
                             DatePicker(
                                 "",
                                 selection: $startDate,
@@ -1084,9 +1076,11 @@ struct EditTripView: View {
                             .accessibilityLabel("Start date")
                         }
                         
-                        HStack {
-                            Label("End date", appIcon: "calendar")
-                            Spacer(minLength: AppSpacing.xs)
+                        AccessibleLabelValueRow(
+                            title: "End date",
+                            systemImage: "calendar",
+                            spacerMinLength: AppSpacing.xs
+                        ) {
                             DatePicker(
                                 "",
                                 selection: $endDate,
@@ -1098,9 +1092,7 @@ struct EditTripView: View {
                         }
                     } else {
                         Stepper(value: $unscheduledDaysCount, in: 1...30) {
-                            HStack {
-                                Text("Number of days")
-                                Spacer()
+                            AccessibleLabelValueRow(title: "Number of days") {
                                 Text("\(unscheduledDaysCount)")
                                     .font(.app(15, weight: .medium))
                                     .foregroundStyle(.secondary)
@@ -1112,9 +1104,7 @@ struct EditTripView: View {
                         Button {
                             showTotalCostsSheet = true
                         } label: {
-                            HStack {
-                                Text("Total cost")
-                                Spacer()
+                            AccessibleLabelValueRow(title: "Total cost", keepsValueOnOneLine: true) {
                                 Text(totalCostSummaryText)
                                     .foregroundStyle(.primary)
                                     .monospacedDigit()
@@ -1180,11 +1170,7 @@ struct EditTripView: View {
                                 Label("Choose from Photos", appIcon: "photo.on.rectangle")
                             }
                         } label: {
-                            HStack {
-                                Text("Add cover photo")
-                                Spacer()
-                                AppIcon(lucide: "chevrons-up-down", size: AppLucide.fieldSize, color: AppColor.textWeak)
-                            }
+                            AddCoverPhotoRowLabel()
                         }
                     }
                 }
@@ -1221,7 +1207,7 @@ struct EditTripView: View {
             } message: {
                 Text("Are you sure you want to delete this trip? This action cannot be undone.")
             }
-            .navigationTitle(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Trip" : name)
+            .appAccessibilityNavigationTitle(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Trip" : name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
