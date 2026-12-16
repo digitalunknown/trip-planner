@@ -177,7 +177,7 @@ extension WidgetTripSnapshot {
         ideaCount: 12,
         lastUpdated: Date(),
         dayNumber: 2,
-        dateSpanText: "Oct 24 – Oct 27",
+        dateSpanText: "October 24th – October 27th",
         followingDays: [
             WidgetDayPeek(
                 id: UUID(),
@@ -212,7 +212,7 @@ extension WidgetTripSnapshot {
         ideaCount: 8,
         lastUpdated: Date(),
         dayNumber: 1,
-        dateSpanText: "Nov 12 – Nov 16",
+        dateSpanText: "November 12th – November 16th",
         followingDays: [
             WidgetDayPeek(
                 id: UUID(),
@@ -272,7 +272,7 @@ extension WidgetTripSnapshot {
         ideaCount: 2,
         lastUpdated: Date(),
         dayNumber: 3,
-        dateSpanText: "Dec 24 – Dec 26",
+        dateSpanText: "December 24th – December 26th",
         followingDays: []
     )
     
@@ -292,7 +292,7 @@ extension WidgetTripSnapshot {
         ideaCount: 2,
         lastUpdated: Date(),
         dayNumber: 1,
-        dateSpanText: "Oct 5 – Oct 7",
+        dateSpanText: "October 5th – October 7th",
         followingDays: [
             WidgetDayPeek(
                 id: UUID(),

@@ -160,16 +160,23 @@ private struct WidgetTripHeader: View {
     /// When true, countdown sits on the trailing edge and the date subtitle is omitted
     /// (medium columns already show the date).
     var trailingCountdown: Bool
+    /// Small widget wraps the trip name; medium/large stay single-line.
+    var nameLineLimit: Int = 1
+    /// When set, replaces the rich day/status subtitle (small widget uses trip date span).
+    var subtitleOverride: String? = nil
     
     var body: some View {
         let countdown = dynamicStatusLine(for: snapshot, now: now)
-        let subtitle = dynamicRichStatus(for: snapshot, now: now)
+        let subtitle = subtitleOverride ?? dynamicRichStatus(for: snapshot, now: now)
         
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(snapshot.tripName)
                     .font(.system(size: nameSize, weight: .semibold))
-                    .lineLimit(1)
+                    .lineLimit(nameLineLimit)
+                    .lineSpacing(nameLineLimit > 1 ? 1 : 0)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: nameLineLimit > 1)
                 Spacer(minLength: 0)
                 if trailingCountdown, !countdown.isEmpty {
                     Text(countdown)
@@ -208,12 +215,14 @@ private struct SmallTripWidget: View {
         let spacing = WidgetFamilyLayout.rowSpacing(for: family)
         let maxRows = WidgetFamilyLayout.maxRows(for: family)
         
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             WidgetTripHeader(
                 snapshot: snapshot,
                 now: now,
                 nameSize: WidgetFamilyLayout.tripNameSize(for: family),
-                trailingCountdown: false
+                trailingCountdown: false,
+                nameLineLimit: 2,
+                subtitleOverride: snapshot.dateSpanText ?? ""
             )
             .layoutPriority(1)
             
@@ -227,7 +236,10 @@ private struct SmallTripWidget: View {
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
                         spacing: spacing,
-                        usesLinks: false
+                        usesLinks: false,
+                        showsAccentBar: false,
+                        showsIcon: false,
+                        showsTime: false
                     )
                     WidgetActivityList(
                         items: Array(items.prefix(2)),
@@ -235,7 +247,10 @@ private struct SmallTripWidget: View {
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
                         spacing: spacing,
-                        usesLinks: false
+                        usesLinks: false,
+                        showsAccentBar: false,
+                        showsIcon: false,
+                        showsTime: false
                     )
                     WidgetActivityList(
                         items: Array(items.prefix(1)),
@@ -243,10 +258,12 @@ private struct SmallTripWidget: View {
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
                         spacing: spacing,
-                        usesLinks: false
+                        usesLinks: false,
+                        showsAccentBar: false,
+                        showsIcon: false,
+                        showsTime: false
                     )
                 }
-                WidgetMoreLabel(shown: min(items.count, maxRows), total: items.count)
             }
             Spacer(minLength: 0)
         }
@@ -487,18 +504,31 @@ private struct WidgetActivityList: View {
     var rowHeight: CGFloat
     var spacing: CGFloat
     var usesLinks: Bool = true
+    var showsAccentBar: Bool = true
+    var showsIcon: Bool = true
+    var showsTime: Bool = true
     
     var body: some View {
         VStack(spacing: spacing) {
             ForEach(items) { item in
                 if usesLinks {
                     Link(destination: WidgetDeepLink.item(trip: tripID, item: item.id, day: dayID).url) {
-                        WidgetActivityRow(item: item)
-                            .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+                        WidgetActivityRow(
+                            item: item,
+                            showsAccentBar: showsAccentBar,
+                            showsIcon: showsIcon,
+                            showsTime: showsTime
+                        )
+                        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
                     }
                 } else {
-                    WidgetActivityRow(item: item)
-                        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+                    WidgetActivityRow(
+                        item: item,
+                        showsAccentBar: showsAccentBar,
+                        showsIcon: showsIcon,
+                        showsTime: showsTime
+                    )
+                    .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
                 }
             }
         }
@@ -507,19 +537,26 @@ private struct WidgetActivityList: View {
 
 private struct WidgetActivityRow: View {
     let item: WidgetTripItem
+    var showsAccentBar: Bool = true
+    var showsIcon: Bool = true
+    var showsTime: Bool = true
     
     var body: some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(accentColor)
-                .frame(width: 3, height: 16)
-            WidgetCategoryIcon(item: item, size: 16)
+            if showsAccentBar {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(accentColor)
+                    .frame(width: 3, height: 16)
+            }
+            if showsIcon {
+                WidgetCategoryIcon(item: item, size: 16)
+            }
             Text(item.title)
                 .font(.system(size: WidgetFamilyLayout.rowTitleSize, weight: .semibold))
                 .foregroundStyle(AppColor.textStrong)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let time = item.startTime, !time.isEmpty {
+            if showsTime, let time = item.startTime, !time.isEmpty {
                 Text(time)
                     .font(.system(size: WidgetFamilyLayout.rowTimeSize, weight: .medium))
                     .foregroundStyle(AppColor.textWeak)
