@@ -75,35 +75,48 @@ private func columnDayLabel(dayNumber: Int?, dayLabel: String) -> String {
 /// Shared type / spacing so small, medium, and large feel like one widget.
 private enum WidgetFamilyLayout {
     static let rowCorner: CGFloat = 10
-    static let rowTitleSize: CGFloat = 13
     static let rowTimeSize: CGFloat = 11
     static let dayLabelSize: CGFloat = 11
     static let moreSize: CGFloat = 11
     
     static func tripNameSize(for family: WidgetFamily) -> CGFloat {
         switch family {
-        case .systemSmall: return 14
+        // 13pt keeps two-line wrap readable without crowding the 11pt date span.
+        case .systemSmall: return 13
         case .systemLarge: return 20
         default: return 16
         }
     }
     
+    static func rowTitleSize(for family: WidgetFamily) -> CGFloat {
+        switch family {
+        case .systemSmall: return 12
+        default: return 13
+        }
+    }
+    
     static func rowHeight(for family: WidgetFamily) -> CGFloat {
         switch family {
-        case .systemSmall: return 26
+        // Text-only small rows: 22pt pairs with 12pt titles.
+        case .systemSmall: return 22
         case .systemMedium: return 28
         default: return 30
         }
     }
     
-    static func rowSpacing(for family: WidgetFamily) -> CGFloat { 4 }
+    static func rowSpacing(for family: WidgetFamily) -> CGFloat {
+        switch family {
+        case .systemSmall: return 3
+        default: return 4
+        }
+    }
     
     static func maxRows(for family: WidgetFamily) -> Int {
         switch family {
-        // Small ≈155–158pt tall with ~16pt content margins → ~123–126pt usable.
-        // Two-line 14pt title + 11pt date span ≈50pt; VStack gap 4pt; each row 26pt + 4pt gap.
-        // 3 rows need ≈140pt (clips); 2 rows need ≈110pt (fits with margin). Cap at 2.
-        case .systemSmall: return 2
+        // Small ≈155–158pt with ~16pt margins → ~123–126pt usable.
+        // Two-line 13pt title + 11pt date ≈48pt; outer gap 4pt; 3×22pt rows + 2×3pt gaps ≈72pt.
+        // Total ≈124pt → 3 rows fit; ViewThatFits still falls back to 2 / 1.
+        case .systemSmall: return 3
         case .systemMedium: return 2
         default: return 3
         }
@@ -216,6 +229,7 @@ private struct SmallTripWidget: View {
         let family = WidgetFamily.systemSmall
         let rowHeight = WidgetFamilyLayout.rowHeight(for: family)
         let spacing = WidgetFamilyLayout.rowSpacing(for: family)
+        let rowTitleSize = WidgetFamilyLayout.rowTitleSize(for: family)
         let maxRows = WidgetFamilyLayout.maxRows(for: family)
         
         VStack(alignment: .leading, spacing: 4) {
@@ -230,7 +244,7 @@ private struct SmallTripWidget: View {
             .layoutPriority(1)
             
             if items.isEmpty {
-                WidgetEmptyDayLabel(text: snapshot.emptyDayPrompt)
+                WidgetEmptyDayLabel(text: snapshot.emptyDayPrompt, titleSize: rowTitleSize)
             } else {
                 ViewThatFits(in: .vertical) {
                     WidgetActivityList(
@@ -239,6 +253,19 @@ private struct SmallTripWidget: View {
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
                         spacing: spacing,
+                        titleSize: rowTitleSize,
+                        usesLinks: false,
+                        showsAccentBar: false,
+                        showsIcon: false,
+                        showsTime: false
+                    )
+                    WidgetActivityList(
+                        items: Array(items.prefix(2)),
+                        tripID: snapshot.tripID,
+                        dayID: snapshot.dayID,
+                        rowHeight: rowHeight,
+                        spacing: spacing,
+                        titleSize: rowTitleSize,
                         usesLinks: false,
                         showsAccentBar: false,
                         showsIcon: false,
@@ -250,6 +277,7 @@ private struct SmallTripWidget: View {
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
                         spacing: spacing,
+                        titleSize: rowTitleSize,
                         usesLinks: false,
                         showsAccentBar: false,
                         showsIcon: false,
@@ -495,6 +523,7 @@ private struct WidgetActivityList: View {
     let dayID: UUID?
     var rowHeight: CGFloat
     var spacing: CGFloat
+    var titleSize: CGFloat = 13
     var usesLinks: Bool = true
     var showsAccentBar: Bool = true
     var showsIcon: Bool = true
@@ -507,6 +536,7 @@ private struct WidgetActivityList: View {
                     Link(destination: WidgetDeepLink.item(trip: tripID, item: item.id, day: dayID).url) {
                         WidgetActivityRow(
                             item: item,
+                            titleSize: titleSize,
                             showsAccentBar: showsAccentBar,
                             showsIcon: showsIcon,
                             showsTime: showsTime
@@ -516,6 +546,7 @@ private struct WidgetActivityList: View {
                 } else {
                     WidgetActivityRow(
                         item: item,
+                        titleSize: titleSize,
                         showsAccentBar: showsAccentBar,
                         showsIcon: showsIcon,
                         showsTime: showsTime
@@ -529,6 +560,7 @@ private struct WidgetActivityList: View {
 
 private struct WidgetActivityRow: View {
     let item: WidgetTripItem
+    var titleSize: CGFloat = 13
     var showsAccentBar: Bool = true
     var showsIcon: Bool = true
     var showsTime: Bool = true
@@ -544,7 +576,7 @@ private struct WidgetActivityRow: View {
                 WidgetCategoryIcon(item: item, size: 16)
             }
             Text(item.title)
-                .font(.system(size: WidgetFamilyLayout.rowTitleSize, weight: .semibold))
+                .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(AppColor.textStrong)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -628,10 +660,11 @@ private struct WidgetMoreLabel: View {
 
 private struct WidgetEmptyDayLabel: View {
     let text: String
+    var titleSize: CGFloat = 13
     
     var body: some View {
         Text(text)
-            .font(.system(size: WidgetFamilyLayout.rowTitleSize, weight: .medium))
+            .font(.system(size: titleSize, weight: .medium))
             .foregroundStyle(AppColor.textWeak)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
