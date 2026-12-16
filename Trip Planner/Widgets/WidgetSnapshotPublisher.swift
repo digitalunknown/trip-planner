@@ -330,12 +330,40 @@ enum WidgetSnapshotBuilder {
     
     private static func dateSpanText(for trip: Trip, calendar: Calendar) -> String? {
         guard trip.isDatesSet else { return nil }
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("MMMd")
-        let start = formatter.string(from: calendar.startOfDay(for: trip.startDate))
-        let end = formatter.string(from: calendar.startOfDay(for: trip.endDate))
-        if start == end { return start }
-        return "\(start) – \(end)"
+        let start = calendar.startOfDay(for: trip.startDate)
+        let end = calendar.startOfDay(for: trip.endDate)
+        let startText = ordinalMonthDay(start, calendar: calendar)
+        if calendar.isDate(start, inSameDayAs: end) {
+            return startText
+        }
+        let endText = ordinalMonthDay(end, calendar: calendar)
+        return "\(startText) – \(endText)"
+    }
+    
+    /// e.g. "December 24th" — full month + ordinal day, no weekday.
+    private static func ordinalMonthDay(_ date: Date, calendar: Calendar) -> String {
+        let monthFormatter = DateFormatter()
+        monthFormatter.setLocalizedDateFormatFromTemplate("MMMM")
+        let month = monthFormatter.string(from: date)
+        let day = calendar.component(.day, from: date)
+        return "\(month) \(ordinalDay(day))"
+    }
+    
+    private static func ordinalDay(_ day: Int) -> String {
+        // English ordinals; keep simple for widget copy.
+        let suffix: String
+        switch day % 100 {
+        case 11, 12, 13:
+            suffix = "th"
+        default:
+            switch day % 10 {
+            case 1: suffix = "st"
+            case 2: suffix = "nd"
+            case 3: suffix = "rd"
+            default: suffix = "th"
+            }
+        }
+        return "\(day)\(suffix)"
     }
     
     private static func followingDays(after day: TripDay?, in trip: Trip, calendar: Calendar) -> [WidgetDayPeek] {
