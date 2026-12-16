@@ -100,7 +100,10 @@ private enum WidgetFamilyLayout {
     
     static func maxRows(for family: WidgetFamily) -> Int {
         switch family {
-        case .systemSmall: return 3
+        // Small ≈155–158pt tall with ~16pt content margins → ~123–126pt usable.
+        // Two-line 14pt title + 11pt date span ≈50pt; VStack gap 4pt; each row 26pt + 4pt gap.
+        // 3 rows need ≈140pt (clips); 2 rows need ≈110pt (fits with margin). Cap at 2.
+        case .systemSmall: return 2
         case .systemMedium: return 2
         default: return 3
         }
@@ -232,17 +235,6 @@ private struct SmallTripWidget: View {
                 ViewThatFits(in: .vertical) {
                     WidgetActivityList(
                         items: Array(items.prefix(maxRows)),
-                        tripID: snapshot.tripID,
-                        dayID: snapshot.dayID,
-                        rowHeight: rowHeight,
-                        spacing: spacing,
-                        usesLinks: false,
-                        showsAccentBar: false,
-                        showsIcon: false,
-                        showsTime: false
-                    )
-                    WidgetActivityList(
-                        items: Array(items.prefix(2)),
                         tripID: snapshot.tripID,
                         dayID: snapshot.dayID,
                         rowHeight: rowHeight,
